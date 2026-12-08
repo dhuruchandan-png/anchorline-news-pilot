@@ -17,3 +17,11 @@ describe("sources", () => {
     expect(parseSecAtom(x)).toEqual([{ company: "ACME CORP", cik: "0001234567", url: "https://sec.test/f", id: "urn:1", updated: new Date("2026-12-08T20:00:00Z") }]);
   });
 });
+
+import { fromAlpacaNews } from "../lib/ingest";
+describe("alpaca news", () => {
+  it("keys the source by the real publisher and keeps ticker symbols", () => {
+    const n = fromAlpacaNews({ id: 7, headline: "Acme <b>beats</b> Q3", author: "", created_at: "2026-12-08T20:32:00Z", summary: "s", content: "<p>EPS of $1.42</p>", url: "https://x.test/n", symbols: ["ACME"], source: "fiscal.ai" });
+    expect(n).toMatchObject({ sourceKey: "alpaca:fiscal.ai", providerId: "7", symbols: ["ACME"], headline: "Acme beats Q3", body: "EPS of $1.42" });
+  });
+});
