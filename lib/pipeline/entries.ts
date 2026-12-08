@@ -1,0 +1,81 @@
+import { alpaca } from "../alpaca/client";
+import { gemini, BudgetHit } from "../ai/gemini";
+import { PROMPTS } from "../ai/prompts";
+import { numbersOk } from "../engine/numbers";
+import { checkEntry } from "../engine/risk";
+import { behindPace, threshold } from "../engine/score";
+import { sizeEntry } from "../engine/size";
+import { etDate, etDow, inEntryWindow } from "../time";
+import { PILOT, loadConditions, type Db } from "./common";
+import { priceContext } from "./assess";
+
+const CHECK_VERDICT: Record<string, string> = { not_paused_no_kill: "TRADING_PAUSED", entry_window: "OUTSIDE_ENTRY_WINDOW", entry_weight: "CAP_EXCEEDED", symbol_cap: "CAP_EXCEEDED", cash_floor: "CASH_FLOOR", max_open: "MAX_OPEN_POSITIONS", max_per_day: "DAILY_LIMIT", universe: "ILLIQUID", evidence: "EVIDENCE_NOT_FOUND", not_dry: "TRADING_PAUSED" };
+// shortcut: fixed 5% stop / 10% target inside the 3-8% / 5-15% bands; upgrade to ATR-based once bars are cached per symbol.
+const STOP_PCT = 5, TARGET_PCT = 10;
+
+/** Entry sessions left from `now` through `end` (the final day counts half). */
+export function remainingSessions(now: Date, end: string) {
+  let n = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(now.getTime() + i * 864e5), key = etDate(d);
+    if (key > end) break;
+    if (etDow(d) > 5) continue;
+    n += key === end ? 0.5 : 1;
+  }
+  return n;
+}
+
+/** The model writes the words from stored facts, code checks every number; on any failure the deterministic template is used (reason_source records which). */
+export async function writeReason(db: Db, f: { symbol: string; company: string; qty: number; px: number; weightPct: number; event: string; source: string; quote: string; materiality: number; gapPct: number; stop: number; target: number; holdDays: number }) {
+  const facts = `Bought ${f.qty} ${f.symbol} at $${f.px.toFixed(2)} (${f.weightPct.toFixed(1)}% of the portfolio). ${f.company}: ${f.event}. Source ${f.source}. Quote: "${f.quote}". Materiality ${f.materiality} out of 5. The stock had moved ${f.gapPct}% from the previous close. Exit plan: stop $${f.stop.toFixed(2)}, target $${f.target.toFixed(2)}, sell within ${f.holdDays} trading days.`;
+  const template = `${facts} This is a specific, company-level event, and the position is sized under the portfolio cap.`;
+  try {
+    const r = await gemini(db, { purpose: "reason", system: PROMPTS.reason.system, contents: [{ role: "user", parts: [{ text: facts }] }] });
+    const t = r.text.trim();
+    if (t && numbersOk(t, facts)) return { text: t, source: "llm" };
+    console.warn("reason failed the number check, using template");
+  } catch (e) { if (!(e instanceof BudgetHit)) console.error("reason call failed", e); }
+  return { text: template, source: "template" };
+}
+
+export async function planEntries(db: Db, now = new Date(), dry = process.env.RUN_MODE === "dry") {
+  const { version, c } = await loadConditions(db), { end } = PILOT(), a = alpaca();
+  const [acct, pos] = await Promise.all([a.account(), a.positions()]);
+  if (Number(acct.multiplier) !== 1) throw new Error(`margin multiplier is ${acct.multiplier}, expected 1`);
+  const equity = Number(acct.equity), cash = Number(acct.cash), killActive = (await db`select 1 from kill_events where cleared_at is null limit 1`).length > 0;
+  const positions = pos.map((p) => ({ symbol: p.symbol, marketValue: Number(p.market_value) }));
+  const today = etDate(now);
+  const newToday = Number((await db`select count(*)::int n from trades where mode='live' and (created_at at time zone 'America/New_York')::date = ${today}::date`)[0].n);
+  const completed = Number((await db`select count(*)::int n from trades where mode='live' and status='closed'`)[0].n);
+  const behind = behindPace({ completed, open: positions.length, target: c.min_completed_trades_target, remainingSessions: remainingSessions(now, end) });
+  const thr = threshold(c, behind);
+  const cands = await db`select a.id, a.news_id, a.ticker, a.score, a.score_components, a.guarded, i.headline, i.link_ok, i.source_key from news_assessments a join news_items i on i.id = a.news_id where a.verdict_code = 'PASSED_GUARDS' and a.stage = 'deep' order by a.score desc limit 20`;
+  const out: Record<string, number> = {}, set = async (id: unknown, code: string) => { out[code] = (out[code] ?? 0) + 1; await db`update news_assessments set verdict_code=${code} where id=${id}`; };
+  let placed = 0, openBuy = 0;
+  for (const k of cands) {
+    const sym = String(k.ticker), sc = Number(k.score), g = k.guarded as { company_name: string; event_type?: string; materiality: number; evidence_quotes: string[] };
+    if (c.sources.disabled.includes(String(k.source_key)) || c.universe.exclude_symbols.includes(sym) || c.universe.exclude_event_types.includes(String(g.event_type))) { await set(k.id, "EXCLUDED_BY_RULES"); continue; }
+    if (sc < thr) { await set(k.id, "BELOW_THRESHOLD"); continue; }
+    const held = positions.some((p) => p.symbol === sym);
+    if (held || (await db`select 1 from trades where symbol=${sym} and mode='live' and (created_at at time zone 'America/New_York')::date = ${today}::date limit 1`).length) { await set(k.id, held ? "ALREADY_HELD" : "REENTRY_BLOCKED"); continue; }
+    let px;
+    try { px = await priceContext(sym); } catch (e) { console.error("price context failed", sym, e); out.PRICE_UNAVAILABLE = (out.PRICE_UNAVAILABLE ?? 0) + 1; continue; } // transient: stays PASSED_GUARDS, retried next run
+    if (px.gapPct > c.risk.max_gap_chase_pct) { await set(k.id, "PRICED_IN"); continue; }
+    if (px.last < c.universe.min_price) { await set(k.id, "PRICE_TOO_LOW"); continue; }
+    const limit = +(px.last * 1.003).toFixed(2), entryMax = c.max_position_pct - c.entry_buffer_pct;
+    const sz = sizeEntry({ score: sc, behind, equity, limitPrice: limit, entryMaxPct: entryMax, gapPct: px.gapPct });
+    if (!sz.qty) { await set(k.id, sz.reason === "SIZE_TOO_SMALL" ? "SIZE_TOO_SMALL" : "BELOW_THRESHOLD"); continue; }
+    const stop = +(limit * (1 - STOP_PCT / 100)).toFixed(2), target = +(limit * (1 + TARGET_PCT / 100)).toFixed(2);
+    const reason = await writeReason(db, { symbol: sym, company: g.company_name, qty: sz.qty, px: limit, weightPct: (sz.qty * limit / equity) * 100, event: String(k.headline), source: String(k.source_key), quote: g.evidence_quotes[0], materiality: g.materiality, gapPct: px.gapPct, stop, target, holdDays: c.max_hold_trading_days });
+    const risk = checkEntry({ plan: { symbol: sym, qty: sz.qty, limitPrice: limit, avgDollarVolume: px.avgDollarVolume, linkOk: k.link_ok === true, quotes: g.evidence_quotes.length, reasonOk: reason.text.length > 0 }, account: { equity, cash }, positions, openBuyNotional: openBuy, newToday: newToday + placed, c, killActive, inEntryWindow: inEntryWindow(now, c.timing, end), dry });
+    const failed = risk.checks.find((x) => !x.ok);
+    if (failed) { await set(k.id, failed.name === "not_paused_no_kill" && killActive ? "KILL_SWITCH" : failed.name === "universe" && px.last < c.universe.min_price ? "PRICE_TOO_LOW" : CHECK_VERDICT[failed.name] ?? "CAP_EXCEEDED"); continue; }
+    const id = `ANC-${today.replace(/-/g, "")}-${sym}`;
+    const o = await a.bracket({ symbol: sym, qty: sz.qty, limit, stop, target, clientId: `${id}-E` });
+    await db`insert into trades(id, mode, symbol, company, side, status, news_id, primary_source_key, event_type, score, score_components, conditions_version, weight_target_pct, qty, entry_limit, entry_client_order_id, stop_price, target_price, reason_text, reason_source, risk_checks)
+      values (${id}, 'live', ${sym}, ${g.company_name}, 'buy', 'pending', ${k.news_id}, ${k.source_key}, ${g.event_type ?? null}, ${sc}, ${JSON.stringify({ ...(k.score_components as object), gap_pct: px.gapPct })}::jsonb, ${version}, ${(sz.qty * limit / equity) * 100}, ${sz.qty}, ${limit}, ${`${id}-E`}, ${stop}, ${target}, ${reason.text}, ${reason.source}, ${JSON.stringify(risk.checks)}::jsonb)`;
+    await db`insert into orders(alpaca_order_id, client_order_id, trade_id, kind, side, qty, type, limit_price, status, submitted_at, raw) values (${o.id}, ${`${id}-E`}, ${id}, 'entry', 'buy', ${sz.qty}, 'limit', ${limit}, ${o.status}, now(), ${JSON.stringify(o)}::jsonb)`;
+    await set(k.id, "TRADED"); placed++; openBuy += sz.qty * limit; positions.push({ symbol: sym, marketValue: sz.qty * limit });
+  }
+  return { threshold: thr, behind, candidates: cands.length, placed, verdicts: out };
+}
