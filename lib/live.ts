@@ -120,7 +120,8 @@ export async function getLivePilot(now = new Date()): Promise<Pilot> {
   const news: NewsRow[] = na.slice(0, 60).map((a) => [istShort(a.created_at), String(a.headline), String(a.source_key), kind(String(a.verdict_code)), `${a.verdict_code}${a.ticker ? ` · ${a.ticker}` : ""}`]);
   const whyMap = new Map<string, number>(); na.forEach((a) => { if (kind(String(a.verdict_code)) === "rejected") { const l = WHY_LABEL[String(a.verdict_code)] ?? String(a.verdict_code); whyMap.set(l, (whyMap.get(l) ?? 0) + 1); } });
   const f = ds[0] ?? {};
-  const funnel: [string, number][] = [["News items read", num(f.news_read)], ["About a tradable US stock", num(f.relevant)], ["Specific, material event", num(f.specific)], ["Score ≥ threshold", num(f.above_threshold)], ["Passed every risk check", num(f.passed_risk)], ["Filled at Alpaca", num(f.filled)]];
+  const vc = (c: string) => String(c), rel = na.filter((a) => !["NOT_RELEVANT", "TICKER_UNVERIFIED", "AI_UNAVAILABLE"].includes(vc(a.verdict_code))).length, spec = na.filter((a) => !["NOT_RELEVANT", "TICKER_UNVERIFIED", "AI_UNAVAILABLE", "LOW_MATERIALITY", "NOT_SPECIFIC"].includes(vc(a.verdict_code))).length; // before the daily stats row exists, count straight from the assessments
+  const funnel: [string, number][] = [["News items read", Math.max(num(f.news_read), na.length)], ["About a tradable US stock", Math.max(num(f.relevant), rel)], ["Specific, material event", Math.max(num(f.specific), spec)], ["Score ≥ threshold", num(f.above_threshold)], ["Passed every risk check", num(f.passed_risk)], ["Filled at Alpaca", num(f.filled)]];
 
   // email
   const inboxRows: InboxRow[] = inbox.map((e) => {
