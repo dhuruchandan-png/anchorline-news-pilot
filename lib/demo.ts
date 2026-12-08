@@ -16,7 +16,7 @@ export function demoPilot(): Pilot {
     entryTs: t.d * 100 + t.s, entryT: t.entryT, entryET: t.entryET, exitT: t.exitT, exitET: t.exitET, xpx: t.xpx, exitNote: t.exitNote,
     entryLimit: +(t.px * 1.003).toFixed(2), stop: +(t.px * (1 - t.stopPct / 100)).toFixed(2), target: +(t.px * (1 + t.tgtPct / 100)).toFixed(2), entryMaxPct: t.d >= 1 ? 6.5 : 8.5, conditionsVersion: t.d >= 1 ? 2 : 1,
     mat: t.mat, conf: t.conf, fresh: t.fresh, gap: t.gap, trust: t.trust, trustBefore: t.open ? null : t.trustBefore, trustAfter: t.open ? null : t.trustAfter, score: t.score,
-    url: t.url, linkOk: true, pub: t.pub, quote: t.event, reason: reasonText(t), reasonSource: "llm", checks: CHECKS.map((label) => ({ label, ok: true })),
+    url: t.url, linkOk: true, linkNote: "opens ✓", pub: t.pub, quote: t.event, reason: reasonText(t), reasonSource: "llm", checks: CHECKS.map((label) => ({ label, ok: true })),
     entryIdx: t.d * D.STEPS_PER_DAY + t.s, exitIdx: t.open ? null : t.xd! * D.STEPS_PER_DAY + t.xs!,
   }));
   const spyRet = (D.spy[D.N - 1] / START - 1) * 100;
