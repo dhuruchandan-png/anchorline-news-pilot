@@ -1,5 +1,5 @@
 import { alpaca, type AlpacaOrder } from "../alpaca/client";
-import { fromPrior, trust, update } from "../engine/learning";
+import { trust, update } from "../engine/learning";
 import { addTradingDays, etAt, etDate } from "../time";
 import { PILOT, loadConditions, type Db } from "./common";
 
@@ -19,7 +19,7 @@ async function spyNear(db: Db, ts: string) {
 
 /** Pull every Alpaca order since the pilot began, mirror it into `orders`, and move trades through pending → open → closed. */
 export async function syncOrders(db: Db) {
-  const a = alpaca(), { start } = PILOT(), { c } = await loadConditions(db), { end } = PILOT();
+  const a = alpaca(), { start } = PILOT(), { c } = await loadConditions(db);
   const all = await a.orders("all", `${start}T00:00:00Z`);
   const flat: AlpacaOrder[] = all.flatMap((o) => [o, ...(o.legs ?? [])]);
   let opened = 0, closed = 0, cancelled = 0;
@@ -45,7 +45,6 @@ export async function syncOrders(db: Db) {
       await learn(db, t as unknown as { id: string; primary_source_key: string }, m2.excess); closed++;
     }
   }
-  void end;
   return { orders: flat.length, opened, closed, cancelled };
 }
 
@@ -58,11 +57,10 @@ async function learn(db: Db, t: { id: string; primary_source_key: string }, exce
   await db`insert into trust_updates(source_key, trade_id, outcome, weight, excess_pct, trust_before, trust_after) values (${t.primary_source_key}, ${t.id}, ${excess > 0 ? "right" : "wrong"}, 1, ${excess}, ${tb}, ${ta})`;
   await db`insert into trust_daily(date, source_key, trust) values (${etDate(new Date())}, ${t.primary_source_key}, ${ta}) on conflict (date, source_key) do update set trust = excluded.trust`;
 }
-void fromPrior;
 
 /** Exits that code owns: hold limit reached, pilot-end flatten, lost exit legs. Never waits for a model. */
 export async function manageExits(db: Db, now = new Date(), opts: { flatten?: boolean } = {}) {
-  const a = alpaca(), { c } = await loadConditions(db);
+  const a = alpaca();
   const open = await db`select * from trades where mode='live' and status='open'`;
   if (!open.length) return { open: 0 };
   const pos = new Map((await a.positions()).map((p) => [p.symbol, p])), liveOrders = await a.orders("open");
@@ -78,7 +76,6 @@ export async function manageExits(db: Db, now = new Date(), opts: { flatten?: bo
       await a.oco({ symbol: sym, qty, stop: Number(t.stop_price), target: Number(t.target_price), clientId: `${t.id}-OCO` }).then(() => replaced++).catch((e) => console.error("oco re-place failed", t.id, String(e)));
     }
   }
-  void c;
   return { open: open.length, sold, replaced };
 }
 

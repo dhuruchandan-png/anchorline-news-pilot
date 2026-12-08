@@ -23,12 +23,12 @@ describe("exit reason", () => {
   });
 });
 describe("auditor", () => {
-  const ok = { equity: 100000, cash: 20000, multiplier: 1, cap: 10, floorPct: 5, positions: [{ symbol: "AAA", marketValue: 8000 }], dbOpen: ["AAA"], overdue: [], unexplained: [], badLinks: 0, cited: 1 };
+  const ok = { equity: 100000, cash: 20000, multiplier: 1, cap: 10, floorPct: 5, positions: [{ symbol: "AAA", marketValue: 8000 }], dbOpen: ["AAA"], overdue: [] as string[], unexplained: [] as string[], badLinks: 0, cited: 1 };
   it("passes a clean account", () => expect(auditChecks(ok).every((c) => c.ok)).toBe(true));
   it("fails a position above the cap", () => expect(auditChecks({ ...ok, positions: [{ symbol: "AAA", marketValue: 12000 }] }).find((c) => c.name === "largest_position")!.ok).toBe(false));
   it("fails on margin, cash floor, mismatch, overdue and unexplained orders", () => {
     const bad = (x: Partial<typeof ok>, n: string) => expect(auditChecks({ ...ok, ...x }).find((c) => c.name === n)!.ok).toBe(false);
-    bad({ multiplier: 2 }, "margin_multiplier"); bad({ cash: 1000 }, "cash"); bad({ dbOpen: [] }, "positions_match"); bad({ overdue: ["AAA"] }, "overdue_positions"); bad({ unexplained: ["x"] } as never, "unexplained_orders");
+    bad({ multiplier: 2 }, "margin_multiplier"); bad({ cash: 1000 }, "cash"); bad({ dbOpen: [] }, "positions_match"); bad({ overdue: ["AAA"] }, "overdue_positions"); bad({ unexplained: ["x"] }, "unexplained_orders");
   });
 });
 describe("pace", () => {

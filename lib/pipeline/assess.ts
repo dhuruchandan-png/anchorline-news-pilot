@@ -23,7 +23,7 @@ export async function priceContext(symbol: string) {
   return { symbol, prevClose: prev, last, gapPct: +(((last / prev) - 1) * 100).toFixed(2), avgDollarVolume: last20.length ? last20.reduce((s, b) => s + b.c * b.v, 0) / last20.length : 0 };
 }
 
-async function runTool(db: Db, name: string, args: Record<string, unknown>, textOf: Map<string, string>) {
+async function runTool(db: Db, name: string, args: Record<string, unknown>) {
   if (name === "get_price_context") return priceContext(String(args.symbol));
   if (name === "get_related_news") return (await db`select headline, source_key, published_at from news_items where ${String(args.symbol)} = any(symbols) and published_at > now() - make_interval(hours => ${Math.min(48, Number(args.hours ?? 48))}) order by published_at desc limit 8`);
   if (name === "get_article_text") { const { getText, clean } = await import("../sources/rss"); const u = String(args.url); if (/linkedin\.com/i.test(u)) return { error: "blocked domain" }; return { text: clean(await getText(u), 6000) }; }
@@ -33,14 +33,14 @@ async function runTool(db: Db, name: string, args: Record<string, unknown>, text
 /** Stage B: one item, at most 3 tool calls, then it must answer. */
 async function deepRead(db: Db, i: Item) {
   const contents: Content[] = [{ role: "user", parts: [{ text: wrap(i) }] }];
-  let toolCalls = 0; const ctx = new Map<string, string>();
+  let toolCalls = 0;
   for (;;) {
     const withTools = toolCalls < 3;
     const r = await gemini(db, { purpose: "deep_read", ref: i.id, system: PROMPTS.deep.system, contents, tools: withTools ? TOOLS : undefined, json: true });
     if (r.calls.length && withTools) {
       contents.push({ role: "model", parts: r.parts });
       const resp = [];
-      for (const c of r.calls.slice(0, 3 - toolCalls)) { toolCalls++; let out: unknown; try { out = await runTool(db, c.name, c.args, ctx); } catch (e) { console.warn("tool failed", c.name, e); out = { error: String(e) }; } resp.push({ functionResponse: { name: c.name, response: { result: out } } }); }
+      for (const c of r.calls.slice(0, 3 - toolCalls)) { toolCalls++; let out: unknown; try { out = await runTool(db, c.name, c.args); } catch (e) { console.warn("tool failed", c.name, e); out = { error: String(e) }; } resp.push({ functionResponse: { name: c.name, response: { result: out } } }); }
       contents.push({ role: "user", parts: resp });
       continue;
     }

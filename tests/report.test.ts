@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { body, subject, type RIn, type RTrade } from "../lib/email/report";
+
+const t = (o: Partial<RTrade>): RTrade => ({ symbol: "ABC", qty: 10, entry: 12.5, weightPct: 5.8, reason: "Reported strong Q3.", headline: "ABC beats Q3", source: "prnewswire", url: "https://x.test/a", pnl: null, ret: null, exitNote: null, dueLabel: "Thu 17 Dec", day: 1, holdDays: 3, pct: null, ...o });
+const base: RIn = { date: new Date("2026-12-15T14:00:00Z"), equity: 101524, start: 100000, spyRet: 0.4, version: 2, ruleNote: "max 8% per stock", breaches: 0, sold: [], bought: [], stillOpen: [], learning: [], tonight: [], completed: 9, target: 20, pace: "on pace", read: 214, scored: 9, topReasons: [["priced in", 4], ["rumour", 3]], topRejected: [{ headline: "Foo rumoured to merge", code: "RUMOUR_UNCONFIRMED" }], costYesterday: 1.06, appUrl: "https://app.test", first: false };
+
+describe("evening report", () => {
+  it("a quiet day says so and lists the top rejected items", () => {
+    expect(subject(base)).toMatch(/quiet day: no trades/);
+    const b = body(base); expect(b).toContain("Read 214 items; 9 reached scoring; none passed."); expect(b).toContain("RUMOUR_UNCONFIRMED");
+  });
+  it("lists sold and bought with links and the sell-by day", () => {
+    const r = { ...base, bought: [t({})], sold: [t({ symbol: "NOVA", pnl: 640, ret: 8, exitNote: "target hit" })] };
+    expect(subject(r)).toMatch(/1 bought, 1 sold/);
+    const b = body(r); expect(b).toContain("NOVA  +$640 (+8.0%)  target hit"); expect(b).toContain("Sell by Thu 17 Dec."); expect(b).toContain("https://x.test/a");
+  });
+  it("shows the portfolio line with SPY and the dashboard link", () => { const b = body(base); expect(b).toContain("Portfolio $101,524 · +1.52% since $100,000 · SPY +0.40%"); expect(b).toContain("https://app.test/karthik"); });
+  it("flags failing rule checks instead of saying all clear", () => expect(body({ ...base, breaches: 2 })).toContain("2 rule check failing"));
+});

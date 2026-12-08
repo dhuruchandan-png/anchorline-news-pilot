@@ -157,7 +157,7 @@ function Costs() {
     </div>
     <Card style={{ marginTop: 14 }}><h3>Scheduled jobs</h3><p className="sub">Last runs · each job is idempotent and locked per time slot</p>
       <div className="tblwrap"><table className="tbl"><thead><tr><th>Job</th><th>Schedule</th><th>Last run (IST)</th><th className="r">Took</th><th>Result</th></tr></thead><tbody>
-        {JOBS.map((j) => <tr key={j[0]} style={{ cursor: "default" }}><td className="mono">{j[0]}</td><td className="small">{j[1]}</td><td className="num small">{j[2]}</td><td className="r num small">{j[3]}</td><td className="small"><Chip kind={j[4].startsWith("ok") ? "ok" : j[4] === "waiting" || j[4] === "running" ? "wait" : "bad"}>{j[4]}</Chip> <span className="muted">{j[5]}</span></td></tr>)}</tbody></table></div></Card>
+        {JOBS.map((j) => <tr key={j[0]} style={{ cursor: "default" }}><td className="mono">{j[0]}</td><td className="small">{j[1]}</td><td className="num small">{j[2]}</td><td className="r num small">{j[3]}</td><td className="small"><Chip kind={j[4].startsWith("ok") ? "ok" : j[4] === "waiting" || j[4] === "running" || j[4] === "skipped" ? "wait" : "bad"}>{j[4]}</Chip> <span className="muted">{j[5]}</span></td></tr>)}</tbody></table></div></Card>
   </>;
 }
 
