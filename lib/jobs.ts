@@ -1,8 +1,14 @@
 import { sql } from "./db";
+import { ingestNews } from "./ingest";
 
 type Handler = (db: ReturnType<typeof sql>) => Promise<unknown>;
 // Jobs not wired yet are listed so the scheduler and dashboard see them; they record "not_implemented", never fake work.
 const HANDLERS: Record<string, Handler> = {
+  "news-ingest": async (db) => {
+    const r = await ingestNews(db);
+    if (Object.values(r).every((v) => (v as { status: string }).status !== "ok")) throw new Error("every feed failed: " + JSON.stringify(r));
+    return r;
+  },
   tick: async (db) => ({ at: new Date().toISOString(), locks: (await db`select count(*)::int n from locks where expires_at > now()`)[0].n }),
 };
 export const JOB_NAMES = ["tick", "email-poll", "news-ingest", "premarket-plan", "evening-report", "open-entries", "intraday-scan", "exit-monitor", "flatten", "auditor", "eod-snapshot", "link-check", "final-report"];
