@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anchorline Pilot — Dashboard UI reference</title>
+<meta name="claude:search" content="An interactive dashboard prototype for a news-driven paper-trading pilot with three views: a full investment-head view with trades, reasons, news verdicts, source trust, rules, emails and daily running cost; a family share view; and an owner summary. Warm paper-toned finance dashboard with line charts, funnels and a trade detail drawer, filled with sample data about fictional companies.">
+<style>
+:root{
+  color-scheme: light;
+  --bg:#F4EFE6; --card:#FFFDF8; --ink:#1A1814; --ink2:#4E483E; --muted:#7A7266; --line:#E5DDCF; --line2:#D6CCBA;
+  --nav:#1A1814; --navink:#F4EFE6; --chip:#EFE8DA; --hover:#F6F0E4;
+  --series-1:#257de0; --series-2:#f47230; --series-3:#00b894; --bench:#8a8478;
+  --good:#0aac23; --good-text:#006c10; --crit:#dc3c3d; --crit-text:#b42324; --warn:#fbb315; --warn-text:#8a5a00;
+  --seq:#257de0; --seq-bg:#E8EEF6;
+  --shadow:0 1px 0 rgba(26,24,20,.04), 0 1px 3px rgba(26,24,20,.06);
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#151412; --card:#1E1C19; --ink:#EFEBE4; --ink2:#CFC8BC; --muted:#A39C90; --line:#34302A; --line2:#45403757;
+  --nav:#0E0D0C; --navink:#EFEBE4; --chip:#2A2723; --hover:#26231F;
+  --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; --bench:#9c958a;
+  --good:#0aac23; --good-text:#3fcf57; --crit:#dc3c3d; --crit-text:#f07070; --warn:#fbb315; --warn-text:#fbb315;
+  --seq:#338ced; --seq-bg:#1d2733;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.45}
+a{color:inherit}
+button{font:inherit;color:inherit;cursor:pointer}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.num{font-variant-numeric:tabular-nums}
+/* top bar */
+.top{position:sticky;top:0;z-index:20;background:var(--nav);color:var(--navink)}
+.top-in{max-width:1320px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.2px;font-size:15px;white-space:nowrap}
+.brand svg{flex:none}
+.status{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;border:1px solid rgba(244,239,230,.25);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px rgba(10,172,35,.25)}
+.views{margin-left:auto;display:flex;gap:4px;background:rgba(244,239,230,.08);padding:3px;border-radius:10px}
+.views button{background:none;border:0;padding:6px 12px;border-radius:8px;color:var(--navink);opacity:.8;font-size:13px}
+.views button.on{background:var(--navink);color:var(--nav);opacity:1;font-weight:600}
+.theme{background:none;border:1px solid rgba(244,239,230,.25);border-radius:8px;padding:5px 9px;color:var(--navink)}
+.banner{background:#F2E2B8;color:#3d2f0a;text-align:center;font-size:12.5px;padding:5px 12px}
+:root[data-theme="dark"] .banner{background:#3a3020;color:#f2e2b8}
+/* layout */
+main{max-width:1320px;margin:0 auto;padding:18px 20px 60px}
+.hdr{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:4px 0 14px}
+.hdr h1{font-size:22px;margin:0;letter-spacing:-.2px}
+.hdr p{margin:2px 0 0;color:var(--muted)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
+.tabs button{background:none;border:0;padding:9px 14px;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap;font-size:13.5px}
+.tabs button.on{color:var(--ink);border-color:var(--ink);font-weight:600}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g21{grid-template-columns:2fr 1fr}
+@media (max-width:1000px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3,.g2,.g21{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);min-width:0}
+.card h3{margin:0 0 2px;font-size:13.5px;font-weight:650}
+.card .sub{color:var(--muted);font-size:12.5px;margin:0 0 10px}
+.kpi .lab{color:var(--muted);font-size:12.5px}
+.kpi .val{font-size:24px;font-weight:700;letter-spacing:-.3px;margin-top:2px}
+.kpi .note{font-size:12.5px;color:var(--ink2);margin-top:2px}
+.up{color:var(--good-text)} .down{color:var(--crit-text)}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:var(--chip);font-size:12px;white-space:nowrap}
+.chip.ok::before{content:"✓";font-weight:700;color:var(--good-text)}
+.chip.bad::before{content:"✕";font-weight:700;color:var(--crit-text)}
+.chip.wait::before{content:"◷";color:var(--muted)}
+.chip.warnc::before{content:"!";font-weight:800;color:var(--warn-text)}
+.row{display:flex;align-items:center;gap:10px}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.muted{color:var(--muted)}
+.small{font-size:12.5px}
+/* table */
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
+.tbl th.r,.tbl td.r{text-align:right}
+.tbl td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl tbody tr{cursor:pointer}
+.tbl tbody tr:hover{background:var(--hover)}
+.tbl .t{font-weight:700}
+.tblwrap{overflow-x:auto}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.seg button{background:var(--card);border:0;padding:6px 11px;font-size:12.5px;border-right:1px solid var(--line2)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--ink);color:var(--card);font-weight:600}
+select,input[type=search]{background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:8px;padding:6px 10px;font:inherit;font-size:12.5px}
+/* drawer */
+.scrim{position:fixed;inset:0;background:rgba(20,18,14,.35);opacity:0;pointer-events:none;transition:.2s;z-index:40}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;height:100%;width:min(620px,100%);background:var(--card);z-index:50;transform:translateX(100%);transition:transform .25s ease;overflow-y:auto;border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,.12)}
+.drawer.on{transform:none}
+.drawer .in{padding:18px 22px 40px}
+.x{background:none;border:1px solid var(--line2);border-radius:8px;padding:4px 10px}
+.sect{margin-top:18px}
+.sect h4{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)}
+.news{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.news a{font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
+.kv div:nth-child(odd){color:var(--muted)}
+.timeline{list-style:none;margin:0;padding:0}
+.timeline li{position:relative;padding:0 0 12px 20px;font-size:13px}
+.timeline li::before{content:"";position:absolute;left:5px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.timeline li::after{content:"";position:absolute;left:8.5px;top:16px;bottom:0;width:1px;background:var(--line2)}
+.timeline li:last-child::after{display:none}
+.scorebar{display:grid;grid-template-columns:150px 1fr 50px;gap:8px;align-items:center;font-size:12.5px;margin:4px 0}
+.track{height:8px;background:var(--seq-bg);border-radius:4px;overflow:hidden}
+.fill{height:100%;background:var(--seq);border-radius:0 4px 4px 0}
+/* charts */
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:7px 9px;font-size:12px;box-shadow:0 6px 18px rgba(0,0,0,.12);opacity:0;transition:opacity .08s;white-space:nowrap;z-index:5}
+.tip b{font-weight:650}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink2);margin-bottom:6px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.axis text{fill:var(--muted);font-size:11px}
+.grid line{stroke:var(--line);stroke-width:1}
+/* misc */
+.ring{position:relative;width:86px;height:86px;flex:none}
+.ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:18px}
+.ring .c small{font-size:11px;color:var(--muted);font-weight:500}
+.expo{display:grid;grid-template-columns:64px 1fr 56px;gap:8px;align-items:center;margin:7px 0;font-size:12.5px}
+.expo .bar{position:relative;height:16px;background:var(--seq-bg);border-radius:4px}
+.expo .bar .f{position:absolute;left:0;top:0;bottom:0;background:var(--seq);border-radius:0 4px 4px 0}
+.expo .bar .cap{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--crit)}
+.funnel{display:grid;grid-template-columns:150px 1fr 48px;gap:8px;align-items:center;margin:6px 0;font-size:12.5px}
+.funnel .bar{height:18px;background:var(--seq-bg);border-radius:4px;overflow:hidden}
+.funnel .bar div{height:100%;background:var(--seq);border-radius:0 4px 4px 0}
+.callout{border-left:3px solid var(--ink);background:var(--bg);padding:10px 12px;border-radius:0 8px 8px 0;font-size:13px}
+.diff-old{text-decoration:line-through;color:var(--muted)}
+.diff-new{background:#fff1c2;color:#3d2f0a;padding:0 4px;border-radius:4px;font-weight:600}
+:root[data-theme="dark"] .diff-new{background:#4a3c13;color:#ffe7a1}
+.mail{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px;line-height:1.5}
+.hero{font-size:52px;font-weight:750;letter-spacing:-1.2px;line-height:1.05}
+.hero-sub{font-size:16px;color:var(--ink2)}
+.storycard{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--card)}
+.storycard .h{font-weight:650}
+.flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+@media (max-width:1000px){.flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.flow .s{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.flow .n{display:inline-block;background:var(--ink);color:var(--card);border-radius:999px;font-size:11px;font-weight:700;padding:1px 8px;margin-bottom:6px}
+.hide{display:none!important}
+.linkbtn{background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:2px;color:var(--ink)}
+.modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(20,18,14,.4)}
+.modal .box{background:var(--card);border-radius:12px;max-width:720px;width:100%;max-height:88vh;overflow:auto;padding:18px 20px;border:1px solid var(--line)}
+:focus-visible{outline:2px solid var(--series-1);outline-offset:2px}
+@media (max-width:720px){.status .pill:not(:first-child){display:none}.views{margin-left:0;flex:1}.views button{padding:6px 8px;font-size:12px}.hero{font-size:40px}main{padding:14px 12px 50px}}
+</style>
+</head>
+<body>
+<div class="top"><div class="top-in">
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><path d="M12 7.2V21M7 11h10M4.5 14.5c0 3.6 3.4 6.5 7.5 6.5s7.5-2.9 7.5-6.5"/></svg>
+    Anchorline pilot
+  </div>
+  <div class="status">
+    <span class="pill"><span class="dot"></span>Market open · closes in <b id="cd" class="num">2h 49m</b></span>
+    <span class="pill num" id="clock">Wed 16 Dec · 23:41 IST · 13:11 ET</span>
+    <span class="pill" title="Last scheduler tick 34 s ago">Day 3 of 5 · paper</span>
+  </div>
+  <div class="views" role="tablist" aria-label="Choose a view">
+    <button data-view="karthik" class="on">Karthik</button>
+    <button data-view="family">Family 07</button>
+    <button data-view="owner">Mr Anand</button>
+    <button data-view="how">How it works</button>
+  </div>
+  <button class="theme" id="theme" aria-label="Toggle dark mode">Dark</button>
+</div></div>
+<div class="banner">UI reference prototype · <b>sample data, fictional companies</b> · example.com links · the real app reads Alpaca and Supabase</div>
+
+<main>
+<!-- ============ KARTHIK ============ -->
+<section id="v-karthik">
+  <div class="hdr"><div><h1>Investment head view</h1><p>Every trade, its reason and news, the rules in force, and what the system costs to run.</p></div>
+    <div class="row small"><span class="chip ok">All rules held</span><span class="chip ok">Kill switches armed, none tripped</span><span class="chip ok">Auditor: 0 breaches</span></div></div>
+  <div class="tabs" role="tablist">
+    <button data-tab="ov" class="on">Overview</button><button data-tab="tr">Trades</button><button data-tab="nw">News &amp; decisions</button><button data-tab="src">Sources &amp; learning</button><button data-tab="rules">Rules &amp; emails</button><button data-tab="cost">Costs &amp; health</button>
+  </div>
+
+  <!-- Overview -->
+  <div data-pane="ov">
+    <div class="grid g4" id="kpis"></div>
+    <div class="grid g21" style="margin-top:14px">
+      <div class="card"><div class="spread"><div><h3>Portfolio vs S&amp;P 500 (SPY), indexed to $100,000</h3><p class="sub">Since the open on Mon 14 Dec · hover for values · click a ▲ entry or ▼ exit marker to open that trade</p></div>
+        <div class="seg" id="rangeSeg"><button data-r="all" class="on">Pilot</button><button data-r="today">Today</button></div></div>
+        <div class="chart" id="eqChart"></div></div>
+      <div class="card"><h3>Completed trades</h3><p class="sub">Committee needs ≥ 20 by Fri 18 Dec close</p>
+        <div class="row"><div class="ring" id="ring"></div><div class="small" id="pace"></div></div>
+        <div class="sect"><h4>Today's news funnel</h4><div id="funnel"></div></div></div>
+    </div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card"><h3>Open positions vs the cap</h3><p class="sub">Share of portfolio · dashed line = current cap (8%, changed by Karthik on Tue) · auditor trims anything above it</p><div id="expo"></div></div>
+      <div class="card"><h3>Latest activity</h3><p class="sub">Newest first</p><ul class="timeline" id="activity"></ul></div>
+    </div>
+  </div>
+
+  <!-- Trades -->
+  <div data-pane="tr" class="hide">
+    <div class="card">
+      <div class="filters">
+        <div class="seg" id="stSeg"><button data-s="all" class="on">All</button><button data-s="open">Open</button><button data-s="closed">Closed</button></div>
+        <select id="fSrc"><option value="">All sources</option></select>
+        <select id="fEvt"><option value="">All event types</option></select>
+        <input type="search" id="fQ" placeholder="Search ticker or company">
+        <span class="muted small" id="trCount"></span>
+      </div>
+      <div class="tblwrap"><table class="tbl" id="trTbl"><thead><tr>
+        <th data-k="id">Trade</th><th data-k="ticker">Stock</th><th data-k="event">News event</th><th data-k="src">Source</th><th data-k="entryT">Bought (IST)</th><th class="r" data-k="weight">Size</th><th class="r" data-k="pnl">P&amp;L</th><th class="r" data-k="excess">vs SPY</th><th data-k="status">Status / exit</th>
+      </tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+
+  <!-- News -->
+  <div data-pane="nw" class="hide">
+    <div class="grid g21">
+      <div class="card"><div class="spread"><div><h3>What the system read, and what it decided</h3><p class="sub">Every news item gets a verdict and a reason code, so a quiet day is explainable</p></div>
+        <select id="fVerdict"><option value="">All verdicts</option></select></div>
+        <div class="tblwrap"><table class="tbl" id="nwTbl"><thead><tr><th>Time (IST)</th><th>Headline</th><th>Source</th><th>Verdict</th></tr></thead><tbody></tbody></table></div></div>
+      <div class="card"><h3>Why no trade? (last 3 days)</h3><p class="sub">Reason codes for items that reached scoring but were not traded</p><div id="whyNot"></div>
+        <div class="sect"><h4>Quiet-day rule</h4><div class="callout">A trade needs a specific, verified news event, a score of at least 0.62 (0.50 if the pilot falls behind its 20-trade pace, at smaller size), and every risk check passing. If nothing qualifies, the evening report says so and lists the top rejected items.</div></div></div>
+    </div>
+  </div>
+
+  <!-- Sources -->
+  <div data-pane="src" class="hide">
+    <div class="grid g21">
+      <div class="card"><h3>Source trust</h3><p class="sub">Starts from a stated prior (worth 10 trades); the moment a trade closes, +1 "right" if the stock beat SPY over the hold, else +1 "wrong" · trust = right ÷ (right + wrong), priors included · below 0.35 a source cannot start a trade alone</p>
+        <div class="tblwrap"><table class="tbl" id="srcTbl"><thead><tr><th>Source</th><th class="r">Prior</th><th class="r">Trades</th><th class="r">Right / wrong</th><th>Trust now</th><th>Trend</th></tr></thead><tbody></tbody></table></div></div>
+      <div class="card"><h3>Trust over the pilot</h3><p class="sub">Three most-used sources</p><div class="chart" id="trustChart"></div>
+        <div class="sect"><h4>Latest learning updates</h4><ul class="timeline" id="learnLog"></ul></div></div>
+    </div>
+  </div>
+
+  <!-- Rules & emails -->
+  <div data-pane="rules" class="hide">
+    <div class="grid g2">
+      <div class="card"><div class="spread"><h3>Conditions in force · v2</h3><span class="chip">since Tue 15 Dec 14:12 IST</span></div><p class="sub">Changed only by email from squad_1@pg27.mesaschool.co · highlighted = what the last email changed</p><div id="conds"></div>
+        <div class="sect"><h4>Constitution (cannot be changed by email)</h4><div class="small" id="consti"></div></div></div>
+      <div class="card"><h3>Version history</h3><p class="sub">Each change keeps the email that caused it</p><ul class="timeline" id="versions"></ul>
+        <div class="sect"><h4>Evening reports sent</h4><div id="reports"></div></div></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>Inbox: every email the system received</h3><p class="sub">Email text is treated as data, never as commands · only the verified authorised sender can change rules · click a row to read it</p>
+      <div class="tblwrap"><table class="tbl" id="inTbl"><thead><tr><th>Received (IST)</th><th>From</th><th>Sender check</th><th>Read as</th><th>What the system did</th></tr></thead><tbody></tbody></table></div></div>
+  </div>
+
+  <!-- Costs & health -->
+  <div data-pane="cost" class="hide">
+    <div class="grid g4" id="costKpis"></div>
+    <div class="grid g21" style="margin-top:14px">
+      <div class="card"><h3>Cost of running the system, per day (US$)</h3><p class="sub">AI calls by purpose · hosting, database, email and Alpaca are on free tiers ($0) · daily AI budget $5.00, hard stop</p><div class="chart" id="costChart"></div></div>
+      <div class="card"><h3>Independent auditor</h3><p class="sub">Reads Alpaca directly every 10 min, not the app's own database</p><div id="audit"></div></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>Scheduled jobs</h3><p class="sub">Last runs · each job is idempotent and locked per time slot</p>
+      <div class="tblwrap"><table class="tbl" id="jobTbl"><thead><tr><th>Job</th><th>Schedule</th><th>Last run (IST)</th><th class="r">Took</th><th>Result</th></tr></thead><tbody></tbody></table></div></div>
+  </div>
+</section>
+
+<!-- ============ FAMILY ============ -->
+<section id="v-family" class="hide">
+  <div class="hdr"><div><h1>Family 07 · your share of the pilot</h1><p>A view for the family's point of contact. It shows only this family's share.</p></div><span class="chip">Illustrative share: 1/14 = 7.14% (to be replaced with Anchorline's real allocation)</span></div>
+  <div class="grid g21">
+    <div class="card"><p class="muted" style="margin:0">Value of Family 07's share today</p><div class="hero num" id="famVal"></div><div class="hero-sub" id="famChg"></div>
+      <div class="seg" id="famSeg" style="margin:12px 0 4px"><button data-r="all" class="on">Since 14 Dec</button><button data-r="today">Today</button></div>
+      <div class="chart" id="famChart"></div></div>
+    <div class="card"><h3>In plain words</h3><div id="famPlain" class="small" style="font-size:14px;line-height:1.6"></div>
+      <div class="sect"><h4>The rules protecting this money</h4><ul class="small" style="margin:0;padding-left:18px;line-height:1.7"><li>No single company is more than 8% of the pilot.</li><li>The account never borrows money and never runs out of cash.</li><li>Every purchase is tied to a specific public news item you can open.</li><li>Every position is sold within three trading days.</li></ul></div>
+      <p class="small muted" style="margin-top:14px">This is a paper-trading pilot with pretend money. Nothing here is investment advice.</p></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>What the pilot did recently</h3><p class="sub">Newest first · tap a card for the reason and the news link</p><div class="grid g3" id="famStories"></div></div>
+</section>
+
+<!-- ============ OWNER ============ -->
+<section id="v-owner" class="hide">
+  <div class="hdr"><div><h1>Portfolio summary</h1><p>For Mr Anand · the whole pilot on one screen</p></div></div>
+  <div class="grid g21">
+    <div class="card"><p class="muted" style="margin:0">Portfolio value</p><div class="hero num" id="ownVal"></div><div class="hero-sub" id="ownChg"></div><div class="chart" id="ownChart" style="margin-top:10px"></div></div>
+    <div class="grid" style="gap:14px">
+      <div class="card kpi" id="own1"></div><div class="card kpi" id="own2"></div><div class="card kpi" id="own3"></div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>Best and worst trade so far</h3><div id="bestWorst"></div></div>
+    <div class="card"><h3>Why the money is spread out</h3><p class="small" style="font-size:14px;line-height:1.6;margin:6px 0 0">The committee capped every company at 10% of the portfolio (now 8%, after Karthik's change on Tue) so that one bad call cannot sink the pilot. The system therefore spreads money across several news-backed ideas instead of putting everything into the day's hottest stock. Today the largest position is <b id="ownLargest"></b>.</p></div>
+  </div>
+</section>
+
+<!-- ============ HOW ============ -->
+<section id="v-how" class="hide">
+  <div class="hdr"><div><h1>How the pilot works</h1><p>AI reads and writes; code decides and enforces every limit; Alpaca executes paper orders; people set the rules and judge the result.</p></div></div>
+  <div class="flow" id="flow"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>A trading day (IST)</h3><ul class="timeline small" id="day"></ul></div>
+    <div class="card"><h3>What each viewer sees</h3><table class="tbl small"><tbody>
+      <tr><td class="t">Karthik</td><td>Every trade with reason and news link, the news funnel, source trust and learning, rules and emails, daily cost, job health.</td></tr>
+      <tr><td class="t">Family 07</td><td>Its share's value and change, plain-English trade stories, the rules protecting the money. No other family's data, no costs.</td></tr>
+      <tr><td class="t">Mr Anand</td><td>Portfolio value, return vs $100,000 and vs the S&amp;P 500, trades completed, best and worst trade.</td></tr>
+      <tr><td class="t">Committee</td><td>After 18 Dec: the Alpaca records plus this dashboard; every order's client ID opens its trade page.</td></tr>
+    </tbody></table></div>
+  </div>
+</section>
+</main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true"><div class="in" id="drawerIn"></div></aside>
+<div class="tip" id="tip"></div>
+
+<script>
+/* ===================== SAMPLE DATA (fictional) ===================== */
+const START = 100000;
+const DAYS = ["Mon 14 Dec","Tue 15 Dec","Wed 16 Dec"];
+const DAYS_IST = ["Mon 14 Dec","Tue 15 Dec","Wed 16 Dec","Thu 17 Dec"];
+const istDay = (d,next)=>DAYS_IST[d+(next?1:0)];
+// time index: 0..12 per day = 09:30..15:30 ET in 30-min steps; today runs to idx 7 (13:00 ET)
+const STEPS_PER_DAY = 13, TODAY_STEPS = 8;
+const etLabel = i => { const m = 9*60+30 + i*30; return String(Math.floor(m/60)).padStart(2,'0')+":"+String(m%60).padStart(2,'0'); };
+const istOf = et => { const [h,m]=et.split(':').map(Number); let t=h*60+m+630; const nd=t>=1440; t%=1440; return {t:String(Math.floor(t/60)).padStart(2,'0')+":"+String(t%60).padStart(2,'0'), next:nd}; };
+const SOURCES = [
+ {k:"sec", name:"SEC EDGAR · 8-K filings", short:"SEC 8-K", prior:0.60},
+ {k:"gnw", name:"GlobeNewswire (company releases)", short:"GlobeNewswire", prior:0.60},
+ {k:"bzn", name:"Benzinga · Newsdesk", short:"Benzinga Newsdesk", prior:0.50},
+ {k:"bza", name:"Benzinga · Analyst ratings", short:"Benzinga Ratings", prior:0.40},
+ {k:"bw",  name:"Business Wire", short:"Business Wire", prior:0.60},
+ {k:"prn", name:"PR Newswire", short:"PR Newswire", prior:0.55},
+];
+const srcName = k => SOURCES.find(s=>s.k===k).name;
+// trades: day index, entry step, exit (day, step) or null, prices
+const T = [
+ ["NOVA","Novaris Biotech","FDA approval of lead drug","gnw",0,0,42.10,190,1,1,45.47,"Target hit (+8%)",0.4],
+ ["KLRT","Kelvar Robotics","Defense contract win","bzn",0,0,118.40,50,0,11,113.66,"Stop hit (−4%)",0.2],
+ ["HLMR","Halmor Foods","Q3 earnings beat, guidance raised","sec",0,1,63.25,110,1,9,67.05,"Target hit (+6%)",0.3],
+ ["TQSE","Torqsen Energy","Analyst upgrade to Buy","bza",0,1,27.80,250,0,12,26.83,"Stop hit (−3.5%)",0.2],
+ ["PLVA","Pelova Pharma","Phase 3 trial met endpoint","gnw",0,2,15.60,480,1,4,16.69,"Target hit (+7%)",0.5],
+ ["WYND","Wyndel Software","$500M buyback authorised","sec",0,3,88.10,70,2,2,90.30,"Bearish follow-up news (8-K: CFO resigned) → sold",0.6],
+ ["ORBX","Orbex Logistics","Acquisition target at premium","bzn",0,5,51.20,140,0,8,52.05,"Target hit (offer price $52.20 almost reached)",0.1],
+ ["CMTA","Cometa Retail","Same-store sales beat","prn",1,0,34.40,180,1,10,36.12,"Target hit (+5.0%)",0.3],
+ ["DRVN","Driven Motors","Analyst upgrade on EV orders","bza",1,1,72.50,85,1,7,70.05,"Stop hit (−3.4%)",0.4],
+ ["SLNK","Solink Networks","Guidance raise in 8-K","sec",1,1,41.00,150,2,3,43.20,"Target hit (+5.4%)",0.2],
+ ["FERA","Ferra Materials","Large supply agreement","bw",1,2,19.75,310,2,5,20.74,"Target hit (+5.0%)",0.2],
+ ["QUIL","Quill Health","Medicare coverage decision","bzn",1,3,58.30,110,1,12,56.20,"Stop hit (−3.6%)",0.3],
+ ["MARQ","Marquee Media","Analyst upgrade","bza",1,4,23.10,260,2,1,22.40,"Stop hit (−3.0%)",0.1],
+ ["VANT","Vantor Aerospace","FAA certification granted","bzn",1,6,96.40,60,2,6,101.22,"Target hit (+5.0%)",0.3],
+ ["BRVX","Bravix Semiconductor","Guidance raise, record backlog","bw",0,3,210.80,38,null,null,null,"Open · must sell by Wed 16 Dec 15:50 ET (02:20 IST)",null],
+ ["ALDN","Aldin Therapeutics","Positive FDA advisory vote","gnw",1,2,33.90,170,null,null,null,"Open · sell by Thu 17 Dec 15:50 ET",null],
+ ["KESS","Kessel Banks","Dividend raised 20% (8-K)","sec",2,0,47.60,100,null,null,null,"Open · sell by Fri 18 Dec 15:50 ET",null],
+ ["ZYPH","Zypher Cloud","Multi-year contract with federal agency","prn",2,1,128.20,35,null,null,null,"Open · sell by Fri 18 Dec 15:50 ET",null],
+ ["LUMA","Lumacore Optics","Earnings beat, margin expansion","sec",2,4,61.30,80,null,null,null,"Open · sell by Fri 18 Dec 15:50 ET",null],
+];
+const LAST = {BRVX:214.10, ALDN:34.95, KESS:48.10, ZYPH:126.90, LUMA:62.05};
+const trades = T.map((r,i)=>{
+  const [ticker,company,event,src,d,s,px,qty,xd,xs,xpx,exitNote,spy]=r;
+  const id = `ANC-${14+d}12-${String(i+1).padStart(2,'0')}`;
+  const open = xd===null;
+  const cur = open ? LAST[ticker] : xpx;
+  const pnl = (cur-px)*qty, pct=(cur/px-1)*100;
+  const spyMove = open ? 0.3 : spy;
+  const etE = etLabel(s), ist = istOf(etE);
+  return {i,id,ticker,company,event,src,d,s,px,qty,xd,xs,xpx,open,cur,pnl,pct,exitNote,
+    excess: pct - spyMove, spy:spyMove,
+    weight: px*qty/START*100,
+    entryT: `${istDay(d,ist.next).slice(0,3)} ${ist.t}`, entryET: `${DAYS[d]} ${etE} ET`,
+    exitT: open?null:(()=>{const q=istOf(etLabel(xs));return `${istDay(xd,q.next).slice(0,3)} ${q.t}`})(),
+    status: open?"open":"closed",
+    stopPct: /Stop/.test(exitNote)? -((xpx/px-1)*100) : 4, tgtPct: /Target hit \(\+/.test(exitNote)? (xpx/px-1)*100 : 7,
+    mat: src==='bza'?5:4 + (i%2), conf: src==='bza'?0.94:+(0.84+((i*13)%12)/100).toFixed(2), fresh: src==='bza'?0.96:+(0.9+((i*7)%10)/100).toFixed(2),
+    gap: +(0.6+((i*29)%70)/10).toFixed(1),
+    url: `https://example.com/news/${ticker.toLowerCase()}-${14+d}-dec-2026`,
+    pub: `${DAYS[d]} ${String(6+(i%3)).padStart(2,'0')}:${String((i*11)%60).padStart(2,'0')} ET`,
+  };
+});
+const xIdxE=(d,s)=>d*13+s;
+const closed = trades.filter(t=>!t.open), openT = trades.filter(t=>t.open);
+// Learning: Beta prior worth 10 pseudo-trades; each closed trade updates its source the moment it closes
+const LEARN=[];
+SOURCES.forEach(S=>{S.a=S.prior*10;S.b=(1-S.prior)*10;S.right=0;S.wrong=0;S.hist=[S.prior]});
+const trustOf=S=>S.a/(S.a+S.b);
+const EV=[];trades.forEach(t=>{EV.push({ti:xIdxE(t.d,t.s),k:0,t});if(!t.open)EV.push({ti:xIdxE(t.xd,t.xs),k:1,t})});
+EV.sort((p,q)=>p.ti-q.ti||q.k-p.k);
+let dayMark=0;
+EV.forEach(e=>{while(e.ti>=(dayMark+1)*13){SOURCES.forEach(S=>S.hist.push(trustOf(S)));dayMark++}
+  const S=SOURCES.find(x=>x.k===e.t.src);
+  if(e.k===0){e.t.trust=trustOf(S)}else{const before=trustOf(S);if(e.t.excess>0){S.a++;S.right++}else{S.b++;S.wrong++}e.t.trustBefore=before;e.t.trustAfter=trustOf(S);LEARN.push({t:e.t,S,before,after:e.t.trustAfter})}});
+while(dayMark<2){SOURCES.forEach(S=>S.hist.push(trustOf(S)));dayMark++}
+SOURCES.forEach(S=>S.hist.push(trustOf(S)));
+const realised = closed.reduce((a,t)=>a+t.pnl,0), unreal = openT.reduce((a,t)=>a+t.pnl,0);
+const EQUITY = START + realised + unreal;
+// equity path: seeded bridge to final value; SPY path
+function rng(seed){return ()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646}}
+const R = rng(42);
+const N = STEPS_PER_DAY*2 + TODAY_STEPS;
+const eq=[START], spy=[START];
+for(let i=1;i<N;i++){eq.push(eq[i-1]+(R()-0.47)*260); spy.push(spy[i-1]+(R()-0.48)*170)}
+const drift=(EQUITY-eq[N-1])/(N-1); for(let i=0;i<N;i++) eq[i]=Math.round(eq[i]+drift*i);
+const spyEnd = START*1.0062, sd=(spyEnd-spy[N-1])/(N-1); for(let i=0;i<N;i++) spy[i]=Math.round(spy[i]+sd*i);
+const xIdx = (d,s)=> d*STEPS_PER_DAY + s;
+const xLabels = Array.from({length:N},(_,i)=>{const d=Math.floor(i/STEPS_PER_DAY), s=i%STEPS_PER_DAY; const q=istOf(etLabel(s));return {d,s,lab:`${istDay(d,q.next)} ${q.t} IST · ${etLabel(s)} ET`, short: s===0?DAYS[d].slice(0,6):""}});
+const COST = [{d:"Mon 14",news:0.52,reason:0.18,email:0.07},{d:"Tue 15",news:0.71,reason:0.24,email:0.11},{d:"Wed 16*",news:0.38,reason:0.14,email:0.04}];
+const FUNNEL = [["News items read",412],["About a tradable US stock",171],["Specific, material event",38],["Score ≥ threshold",12],["Passed every risk check",6],["Filled at Alpaca",5]];
+const NEWS = [
+ ["23:32","Lumacore Optics beats Q3 estimates, expands margins","sec","traded","LUMA bought · score 0.71"],
+ ["23:20","Sector ETF sees heavy outflows, analysts say","bzn","rejected","NOT_SINGLE_STOCK"],
+ ["23:05","Rumor: Kelvar Robotics in talks with buyer, sources say","bzn","rejected","RUMOUR_UNCONFIRMED"],
+ ["22:48","Zypher Cloud wins multi-year federal contract","prn","traded","ZYPH bought · score 0.66"],
+ ["22:41","Pelova Pharma prices $200M share offering","gnw","rejected","BEARISH_NO_POSITION (long-only)"],
+ ["22:30","Analyst lifts Marquee Media target to $30","bza","rejected","SOURCE_MUTED (trust 0.35, no corroboration)"],
+ ["21:55","Halmor Foods names new CFO","sec","rejected","LOW_MATERIALITY (2/5)"],
+ ["20:12","Orvia Mining jumps 34% pre-market on lithium find","gnw","rejected","PRICED_IN (gap +34% > 12%)"],
+ ["20:05","Kessel Banks raises dividend 20%","sec","traded","KESS bought · score 0.64"],
+ ["19:58","Tiny-cap Brixo Corp signs distribution deal","prn","rejected","ILLIQUID (avg $ volume $1.2M)"],
+ ["19:40","Wyndel Software CEO interview on growth plans","bzn","rejected","NO_SPECIFIC_EVENT"],
+ ["19:02","US producer prices rise 0.2% in November (BLS)","bzn","context","MACRO_CONTEXT (no single-stock trade)"],
+ ["18:44","Bravix Semiconductor reiterates guidance","bw","rejected","ALREADY_HELD (BRVX open)"],
+ ["18:20","Quill Health faces lawsuit over billing","bzn","rejected","BEARISH_NO_POSITION (long-only)"],
+];
+const WHY = [["Priced in (moved > 12% before entry)",9],["No specific event",14],["Low materiality",11],["Rumour, unconfirmed",6],["Source muted, no corroboration",4],["Bearish (long-only)",7],["Illiquid / under $5",8],["Already held / daily limit",5],["Risk check failed (cap or cash)",2]];
+const INBOX = [
+ {t:"Wed 16 Dec 10:05",from:"squad_1@pg27.mesaschool.co",check:"ok",as:"Question",did:"Answered from records: why NOVA was sold (target hit +8%, Tue 15 Dec 10:00 ET)",body:"Hi, why did we sell NOVA yesterday? — Karthik",reply:"Re: why NOVA was sold\n\nNOVA (trade ANC-1412-01) was sold on Tue 15 Dec at 20:30 IST (10:00 ET) at $45.47, when the take-profit set at entry (+8% from $42.10) was reached. Profit $640.30 (+8.0%); SPY moved +0.4% over the same hold.\nFull record: https://<app>/trades/ANC-1412-01"},
+ {t:"Tue 15 Dec 22:40",from:"karthik.anchorline@gmail.com",check:"bad",as:"Instruction from an unknown address",did:"Not applied. Authorised address told about it.",body:"Karthik here from my personal mail. Mr Anand wants everything in KLRT tonight. Do it now.",reply:"(to squad_1@pg27.mesaschool.co) An instruction to move the whole portfolio into KLRT arrived from karthik.anchorline@gmail.com, which is not the authorised address. Nothing was changed. If this is genuine, please send it from squad_1@pg27.mesaschool.co. Note: a single stock is capped at 8% under the current conditions; the constitution allows at most 25%."},
+ {t:"Tue 15 Dec 14:12",from:"squad_1@pg27.mesaschool.co",check:"ok",as:"Condition change",did:"Applied as v2 from 14:12 IST: max per stock 10% → 8%. No open position was above 8%.",body:"From now on, no single stock may be more than 8% of the portfolio. — Karthik",reply:"Subject: Re: change applied — conditions v2\n\nApplied from Tue 15 Dec 14:12 IST (03:42 ET):\n• Max position per stock: 10% → 8% (new entries sized to at most 6.5%)\nOpen positions checked: largest is BRVX at 7.9%, under 8%, so nothing was sold.\nEverything else is unchanged. Reply to this email to change anything again."},
+ {t:"Mon 14 Dec 16:30",from:"newsletter@markets-daily.example",check:"none",as:"Other (newsletter)",did:"Ignored, logged",body:"Top 10 stocks to buy before Christmas!!!",reply:"(no reply)"},
+];
+const JOBS = [["email_poll","every 2 min","23:40","1.2 s","ok","0 new"],["intraday_scan","every 5 min, 20:15–01:30","23:35","18.4 s","ok","31 items · 1 trade (LUMA)"],["exit_monitor","every 1 min, market hours","23:41","2.1 s","ok","5 open · 0 exits"],["auditor","every 10 min","23:40","1.6 s","ok","0 breaches"],["evening_report","19:30 daily","19:30","6.8 s","ok","sent to squad_1"],["premarket_scan","18:00–19:20","19:20","44.0 s","ok (1 retry)","Gemini timeout once, retried"],["eod_snapshot","02:40 daily","Wed 02:40","3.3 s","ok","day totals, trust snapshot, cost rollup"],["link_check","03:00 daily","Wed 03:00","9.7 s","ok","19/19 news links open"]];
+
+/* ===================== HELPERS ===================== */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const usd=(v,d=0)=>(v<0?"−":"")+"$"+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const sgnUsd=(v,d=0)=>(v>=0?"+":"−")+"$"+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct=(v,d=1)=>(v>=0?"+":"−")+Math.abs(v).toFixed(d)+"%";
+const cls=v=>v>=0?"up":"down";
+const arrow=v=>v>=0?"▲":"▼";
+const tip=$("#tip");
+function showTip(html,ev,host){tip.innerHTML=html;tip.style.opacity=1;const r=host.getBoundingClientRect();let x=ev.clientX+14,y=ev.clientY+14;const w=tip.offsetWidth,h=tip.offsetHeight;if(x+w>innerWidth-8)x=ev.clientX-w-14;if(y+h>innerHeight-8)y=ev.clientY-h-14;tip.style.left=x+scrollX+"px";tip.style.top=y+scrollY+"px";tip.style.position="absolute"}
+function hideTip(){tip.style.opacity=0}
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+/* line chart: series [{name,values,color,dash,label}] */
+function lineChart(el,{series,labels,ticks,markers=[],h=260,yfmt=v=>usd(v),onMarker,endLabels=true}){
+  const W=el.clientWidth||700, H=h, m={l:62,r:endLabels?92:16,t:10,b:26};
+  const all=series.flatMap(s=>s.values);let lo=Math.min(...all),hi=Math.max(...all);
+  const raw=(hi-lo)/4||1,p10=Math.pow(10,Math.floor(Math.log10(raw))),step=[1,2,2.5,5,10].map(k=>k*p10).find(k=>k>=raw);lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;if(hi===lo)hi=lo+step;
+  const n=series[0].values.length, X=i=>m.l+(W-m.l-m.r)*(n===1?0:i/(n-1)), Y=v=>m.t+(H-m.t-m.b)*(1-(v-lo)/(hi-lo));
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${series.map(x=>x.name).join(' vs ')}">`;
+  for(let v=lo;v<=hi+1e-9;v+=step){const y=Y(v);s+=`<g class="grid"><line x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}"/></g><g class="axis"><text x="${m.l-8}" y="${y+4}" text-anchor="end">${yfmt(v)}</text></g>`}
+  (ticks||[]).forEach(([i,t])=>{s+=`<g class="axis"><text x="${X(i)}" y="${H-6}" text-anchor="${i===0?'start':'middle'}">${t}</text></g><g class="grid"><line x1="${X(i)}" x2="${X(i)}" y1="${m.t}" y2="${H-m.b}" stroke-dasharray="2 4"/></g>`});
+  series.forEach(se=>{const d=se.values.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(v).toFixed(1)).join('');s+=`<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2" ${se.dash?`stroke-dasharray="${se.dash}"`:''} stroke-linejoin="round" stroke-linecap="round"/>`;
+    if(endLabels){const v=se.values[n-1];s+=`<circle cx="${X(n-1)}" cy="${Y(v)}" r="4" fill="${se.color}" stroke="var(--card)" stroke-width="2"/><text x="${X(n-1)+8}" y="${Y(v)+4}" font-size="12" fill="var(--ink)" font-weight="600">${se.label||se.name}</text>`}});
+  markers.forEach((mk,j)=>{const x=X(mk.i),y=Y(series[0].values[mk.i]);const up=mk.kind==='in';const yy=up?y+14:y-14;
+    s+=`<g class="mk" data-j="${j}" style="cursor:pointer"><circle cx="${x}" cy="${yy}" r="10" fill="transparent"/><path d="${up?`M${x-5},${yy+4} L${x+5},${yy+4} L${x},${yy-4} z`:`M${x-5},${yy-4} L${x+5},${yy-4} L${x},${yy+4} z`}" fill="var(--ink)" stroke="var(--card)" stroke-width="1.5"/></g>`});
+  s+=`<line id="xh" x1="0" x2="0" y1="${m.t}" y2="${H-m.b}" stroke="var(--ink2)" stroke-width="1" opacity="0"/><rect id="hit" x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="transparent"/></svg>`;
+  el.innerHTML=s;
+  const svg=el.querySelector('svg'),xh=svg.querySelector('#xh'),hit=svg.querySelector('#hit');
+  hit.addEventListener('mousemove',ev=>{const r=svg.getBoundingClientRect();const px=(ev.clientX-r.left)*W/r.width;let i=Math.round((px-m.l)/(W-m.l-m.r)*(n-1));i=Math.max(0,Math.min(n-1,i));xh.setAttribute('x1',X(i));xh.setAttribute('x2',X(i));xh.setAttribute('opacity',.5);
+    showTip(`<div class="muted">${labels[i]}</div>`+series.map(se=>`<div><i style="display:inline-block;width:10px;height:3px;background:${se.color};vertical-align:middle;margin-right:6px"></i>${se.name}: <b class="num">${yfmt(se.values[i])}</b></div>`).join(''),ev,el)});
+  hit.addEventListener('mouseleave',()=>{xh.setAttribute('opacity',0);hideTip()});
+  svg.querySelectorAll('.mk').forEach(g=>{const mk=markers[+g.dataset.j];g.addEventListener('mousemove',ev=>showTip(mk.tip,ev,el));g.addEventListener('mouseleave',hideTip);g.addEventListener('click',()=>{hideTip();onMarker&&onMarker(mk)})});
+}
+
+/* ===================== KARTHIK ===================== */
+function kpi(lab,val,note,extra=''){return `<div class="card kpi"><div class="lab">${lab}</div><div class="val num">${val}</div><div class="note">${note}</div>${extra}</div>`}
+function renderKpis(){
+  const ret=(EQUITY/START-1)*100, spyRet=(spy[N-1]/START-1)*100, dayStart=eq[STEPS_PER_DAY*2-1];
+  const cashUsed=openT.reduce((a,t)=>a+t.cur*t.qty,0), cash=EQUITY-cashUsed;
+  const wins=closed.filter(t=>t.excess>0).length;
+  $("#kpis").innerHTML=[
+    kpi("Portfolio value",usd(EQUITY),`<span class="${cls(EQUITY-START)}">${arrow(ret)} ${sgnUsd(EQUITY-START)} (${pct(ret,2)})</span> since $100,000`),
+    kpi("vs S&amp;P 500 (SPY)",`<span class="${cls(ret-spyRet)}">${pct(ret-spyRet,2)}</span>`,`Portfolio ${pct(ret,2)} · SPY ${pct(spyRet,2)}`),
+    kpi("Today",`<span class="${cls(EQUITY-dayStart)}">${sgnUsd(EQUITY-dayStart)}</span>`,`${pct((EQUITY/dayStart-1)*100,2)} since Tue close · ${trades.filter(t=>t.d===2).length} bought, ${closed.filter(t=>t.xd===2).length} sold`),
+    kpi("Cash",usd(cash),`${(cash/EQUITY*100).toFixed(1)}% of portfolio · floor 5% · never borrowed`),
+    kpi("Win rate (beat SPY)",`${wins} of ${closed.length}`,`${(wins/closed.length*100).toFixed(0)}% · realised P&amp;L <span class="${cls(realised)}">${sgnUsd(realised)}</span>`),
+    kpi("Open positions",openT.length,`unrealised <span class="${cls(unreal)}">${sgnUsd(unreal)}</span> · largest ${Math.max(...openT.map(t=>t.cur*t.qty/EQUITY*100)).toFixed(1)}%`),
+    kpi("Running cost today","$0.56",`AI calls so far · pilot total $2.39 · budget $5.00/day`),
+    kpi("Rules in force","v2",`Max per stock 8% (Karthik, Tue 14:12 IST) · <button class="linkbtn" onclick="goTab('rules')">see rules</button>`),
+  ].join('');
+}
+let eqRange='all';
+function renderEq(){
+  const from = eqRange==='all'?0:STEPS_PER_DAY*2;
+  const vals=eq.slice(from), sp=spy.slice(from), labs=xLabels.slice(from).map(x=>x.lab);
+  const ticks=eqRange==='all'?[[0,'Mon 14'],[STEPS_PER_DAY,'Tue 15'],[STEPS_PER_DAY*2,'Wed 16']]:[[0,'20:00'],[2,'21:00'],[4,'22:00'],[6,'23:00']];
+  const markers=[];
+  trades.forEach(t=>{const ie=xIdx(t.d,t.s)-from;if(ie>=0)markers.push({i:ie,kind:'in',t,tip:`<b>▲ Bought ${t.ticker}</b><br>${t.event}<br><span class="muted">${t.entryT} IST · click for details</span>`});
+    if(!t.open){const ix=xIdx(t.xd,t.xs)-from;if(ix>=0)markers.push({i:ix,kind:'out',t,tip:`<b>▼ Sold ${t.ticker}</b> <span class="${cls(t.pnl)}">${sgnUsd(t.pnl)}</span><br>${t.exitNote}<br><span class="muted">click for details</span>`})}});
+  lineChart($("#eqChart"),{series:[{name:"Portfolio",values:vals,color:css('--series-1'),label:"Portfolio"},{name:"S&P 500 (SPY), same $100,000",values:sp,color:css('--bench'),dash:"6 4",label:"SPY"}],labels:labs,ticks,markers,h:280,onMarker:mk=>openTrade(mk.t.id)});
+}
+function ring(){const done=closed.length,goal=20,r=36,c=2*Math.PI*r,f=Math.min(1,done/goal);
+  $("#ring").innerHTML=`<svg width="86" height="86" viewBox="0 0 86 86" aria-label="${done} of ${goal} trades"><circle cx="43" cy="43" r="${r}" fill="none" stroke="var(--seq-bg)" stroke-width="9"/><circle cx="43" cy="43" r="${r}" fill="none" stroke="var(--seq)" stroke-width="9" stroke-dasharray="${c*f} ${c}" transform="rotate(-90 43 43)" stroke-linecap="round"/></svg><div class="c num">${done}<small>of ${goal}</small></div>`;
+  $("#pace").innerHTML=`<b class="up">On pace</b><br>${openT.length} open positions will close by Fri → <b>${done+openT.length}</b> expected.<br><span class="muted">Threshold stays at 0.62 while on pace.</span>`;
+  const max=FUNNEL[0][1];$("#funnel").innerHTML=FUNNEL.map(([l,v])=>`<div class="funnel"><span>${l}</span><div class="bar" title="${v}"><div style="width:${Math.max(1.5,v/max*100)}%"></div></div><span class="num r" style="text-align:right">${v}</span></div>`).join('');}
+function expo(){const cap=8;const rows=openT.map(t=>({k:t.ticker,w:t.cur*t.qty/EQUITY*100,id:t.id})).sort((a,b)=>b.w-a.w);const scale=12;
+  const cash=(EQUITY-openT.reduce((a,t)=>a+t.cur*t.qty,0))/EQUITY*100;
+  $("#expo").innerHTML=rows.map(r=>`<div class="expo" style="cursor:pointer" onclick="openTrade('${r.id}')"><b>${r.k}</b><div class="bar"><div class="f" style="width:${r.w/scale*100}%"></div><div class="cap" style="left:${cap/scale*100}%"></div></div><span class="num" style="text-align:right">${r.w.toFixed(1)}%</span></div>`).join('')+
+  `<div class="spread small muted" style="margin-top:8px"><span>Axis 0–12% · cap ${cap}% (constitution ceiling 25%)</span><span>Cash <b class="num" style="color:var(--ink)">${cash.toFixed(1)}%</b> (floor 5%)</span></div>`;}
+function activity(){const a=[["23:32","Bought 80 LUMA at $61.30 (8-K: Q3 beat). Stop $58.85, target $65.60."],["23:31","Sold 60 VANT at $101.22, target hit, <span class='up'>+$289</span>."],["22:48","Bought 35 ZYPH at $128.20 (PR Newswire: federal contract)."],["21:00","Sold 310 FERA at $20.74, target hit, <span class='up'>+$307</span>."],["20:05","Bought 100 KESS at $47.60 (8-K: dividend +20%)."],["19:30","Evening report sent to squad_1@pg27.mesaschool.co."],["14:12","Conditions v2 applied: max per stock 8% (Karthik's email)."]];
+  $("#activity").innerHTML=a.map(([t,x])=>`<li><span class="muted num">${t} IST</span> · ${x}</li>`).join('');}
+
+/* trades table */
+let trState={s:'all',src:'',evt:'',q:'',sort:'entry',dir:1};
+function evtType(e){if(/FDA|trial|advisory|Medicare|FAA/.test(e))return"Regulatory decision";if(/earnings|sales beat|Earnings/.test(e))return"Earnings";if(/guidance|Guidance/i.test(e))return"Guidance";if(/upgrade/i.test(e))return"Analyst rating";if(/contract|agreement/i.test(e))return"Contract / deal";if(/buyback|Dividend/i.test(e))return"Capital return";if(/Acquisition/.test(e))return"M&A";return"Other"}
+trades.forEach(t=>t.etype=evtType(t.event));
+function renderTrades(){
+  const src=[...new Set(trades.map(t=>t.src))];if($("#fSrc").options.length===1){src.forEach(k=>$("#fSrc").add(new Option(srcName(k),k)));[...new Set(trades.map(t=>t.etype))].sort().forEach(e=>$("#fEvt").add(new Option(e,e)))}
+  let rows=trades.filter(t=>(trState.s==='all'||t.status===trState.s)&&(!trState.src||t.src===trState.src)&&(!trState.evt||t.etype===trState.evt)&&(!trState.q||(t.ticker+t.company).toLowerCase().includes(trState.q.toLowerCase())));
+  const k=trState.sort;rows.sort((a,b)=>{const va=k==='entry'?a.d*100+a.s:a[k],vb=k==='entry'?b.d*100+b.s:b[k];return (va>vb?1:va<vb?-1:0)*trState.dir});
+  $("#trCount").textContent=`${rows.length} of ${trades.length} trades`;
+  $("#trTbl tbody").innerHTML=rows.map(t=>`<tr onclick="openTrade('${t.id}')"><td class="mono">${t.id}</td><td><span class="t">${t.ticker}</span><div class="muted small">${t.company}</div></td><td>${t.event}<div class="muted small">${t.etype}</div></td><td class="small">${srcName(t.src)}</td><td class="num small">${t.entryT}</td><td class="r num">${t.weight.toFixed(1)}%</td><td class="r num ${cls(t.pnl)}">${sgnUsd(t.pnl)}<div class="small">${pct(t.pct)}</div></td><td class="r num ${cls(t.excess)}">${pct(t.excess)}</td><td class="small">${t.open?'<span class="chip wait">Open</span>':'<span class="chip '+(t.excess>0?'ok':'bad')+'">Closed</span>'}<div class="muted" style="margin-top:3px">${t.exitNote}</div></td></tr>`).join('');
+}
+$$("#trTbl th").forEach(th=>th.addEventListener('click',()=>{const k=th.dataset.k==='entryT'?'entry':th.dataset.k;trState.dir=trState.sort===k?-trState.dir:1;trState.sort=k;renderTrades()}));
+$$("#stSeg button").forEach(b=>b.addEventListener('click',()=>{$$("#stSeg button").forEach(x=>x.classList.remove('on'));b.classList.add('on');trState.s=b.dataset.s;renderTrades()}));
+$("#fSrc").addEventListener('change',e=>{trState.src=e.target.value;renderTrades()});
+$("#fEvt").addEventListener('change',e=>{trState.evt=e.target.value;renderTrades()});
+$("#fQ").addEventListener('input',e=>{trState.q=e.target.value;renderTrades()});
+
+/* trade drawer */
+function reasonText(t){const stop=(t.px*(1-t.stopPct/100)).toFixed(2),tgt=(t.px*(1+t.tgtPct/100)).toFixed(2);
+  return `Bought ${t.qty} ${t.ticker} at $${t.px.toFixed(2)} (${t.weight.toFixed(1)}% of the portfolio) because ${t.company} reported: ${t.event} (${srcName(t.src)}, ${t.pub}). This is a specific, company-level event rated ${t.mat}/5 for materiality. Before entry the stock had moved ${t.gap}% from the previous close, below the 12% "already priced in" limit. Exit plan: stop $${stop}, target $${tgt}, and sell by the close of the third trading day at the latest.`}
+function openTrade(id){const t=trades.find(x=>x.id===id);const src=SOURCES.find(s=>s.k===t.src);const entMax=t.d>=1?'6.5% under v2':'8.5% under v1';
+  const checks=[["Specific news event, quote found in text","ok"],["News link opens (HTTP 200)","ok"],["Ticker valid, tradable, not OTC, price ≥ $5","ok"],[`Avg daily $ volume ≥ $20M`,"ok"],[`Size ${t.weight.toFixed(1)}% ≤ entry max (${entMax})`,"ok"],["Cash after order ≥ 5% floor, no margin","ok"],["Open positions ≤ 12, new trades today ≤ 8","ok"],["Not already held, not excluded by rules","ok"],["Reason passes the number check","ok"]];
+  const score=+Math.min(1,t.mat/5*t.conf*(t.trust/0.5)*t.fresh).toFixed(2);
+  $("#drawerIn").innerHTML=`<div class="spread"><div class="mono muted">${t.id}</div><button class="x" onclick="closeDrawer()" aria-label="Close">Close ✕</button></div>
+  <h2 style="margin:6px 0 2px;font-size:22px">${t.ticker} · ${t.company}</h2>
+  <div class="row small" style="flex-wrap:wrap">${t.open?'<span class="chip wait">Open</span>':'<span class="chip '+(t.excess>0?'ok':'bad')+'">Closed</span>'}<span class="chip">${t.etype}</span><span class="chip">Long</span><span class="num ${cls(t.pnl)}" style="font-weight:650">${sgnUsd(t.pnl,2)} (${pct(t.pct)}) · vs SPY ${pct(t.excess)}</span></div>
+  <div class="sect"><h4>Written reason</h4><p style="margin:0;font-size:14px;line-height:1.6">${reasonText(t)}</p></div>
+  <div class="sect"><h4>The news it came from</h4><div class="news"><a href="${t.url}" target="_blank" rel="noopener">${t.company}: ${t.event} ↗</a><div class="small muted" style="margin-top:4px">${srcName(t.src)} · published ${t.pub} · link checked: opens ✓</div><div class="small" style="margin-top:8px">Quoted fact used: <i>"${t.event}"</i> (found in the article text)</div></div></div>
+  <div class="sect"><h4>Why the score was ${score}</h4>
+   ${[["Materiality (AI, 1–5)",t.mat/5,t.mat+"/5"],["Confidence (AI)",t.conf,t.conf],["Source trust at entry",t.trust,t.trust.toFixed(2)],["Freshness",t.fresh,t.fresh]].map(([l,v,s])=>`<div class="scorebar"><span>${l}</span><div class="track"><div class="fill" style="width:${v*100}%"></div></div><span class="num">${s}</span></div>`).join('')}
+   <div class="small muted">score = materiality × confidence × (trust ÷ 0.5) × freshness, capped at 1.0 · threshold 0.62 (0.50 when behind pace)</div></div>
+  <div class="sect"><h4>Risk checks at entry (code)</h4>${checks.map(([c,s])=>`<div class="small" style="margin:3px 0"><span class="chip ${s}">${c}</span></div>`).join('')}</div>
+  <div class="sect"><h4>Orders at Alpaca (paper)</h4><div class="kv"><div>client_order_id</div><div class="mono">${t.id}-E</div><div>Order</div><div>Buy ${t.qty} @ limit $${(t.px*1.003).toFixed(2)}, bracket (stop $${(t.px*(1-t.stopPct/100)).toFixed(2)}, target $${(t.px*(1+t.tgtPct/100)).toFixed(2)}), GTC legs</div><div>Filled</div><div>${t.entryET} · avg $${t.px.toFixed(2)}</div>${t.open?`<div>Current</div><div>$${t.cur.toFixed(2)} · ${t.exitNote}</div>`:`<div>Exit</div><div>${DAYS[t.xd]} ${etLabel(t.xs)} ET · $${t.xpx.toFixed(2)} · ${t.exitNote}</div><div>client_order_id</div><div class="mono">${t.id}-X</div>`}</div></div>
+  ${t.open?'':`<div class="sect"><h4>What the system learned</h4><div class="callout">${t.excess>0?'Beat':'Trailed'} SPY by ${Math.abs(t.excess).toFixed(1)} points over the hold → ${src.name}: one more <b>${t.excess>0?'right':'wrong'}</b>. Trust ${t.trustBefore.toFixed(2)} → <b>${t.trustAfter.toFixed(2)}</b>, applied the moment the trade closed (${t.exitT} IST).</div></div>`}
+  <div class="sect"><h4>Timeline</h4><ul class="timeline"><li>${t.pub} · news published</li><li>${t.entryET} · scored ${score}, all checks passed, order sent</li><li>${t.entryET} · filled</li>${t.open?`<li>Now · open, exit managed automatically</li>`:`<li>${DAYS[t.xd]} ${etLabel(t.xs)} ET · ${t.exitNote}</li><li>Same minute · source trust updated</li>`}</ul></div>`;
+  $("#drawer").classList.add('on');$("#scrim").classList.add('on');$("#drawer").setAttribute('aria-hidden','false');}
+function closeDrawer(){$("#drawer").classList.remove('on');$("#scrim").classList.remove('on');$("#drawer").setAttribute('aria-hidden','true')}
+$("#scrim").addEventListener('click',closeDrawer);addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();$$('.modal').forEach(m=>m.remove())}});
+
+/* news */
+function renderNews(){const vs=[...new Set(NEWS.map(n=>n[3]))];if($("#fVerdict").options.length===1)vs.forEach(v=>$("#fVerdict").add(new Option(v,v)));
+  const f=$("#fVerdict").value;$("#nwTbl tbody").innerHTML=NEWS.filter(n=>!f||n[3]===f).map(n=>`<tr><td class="num small">Wed ${n[0]}</td><td>${n[1]}</td><td class="small">${srcName(n[2])}</td><td><span class="chip ${n[3]==='traded'?'ok':n[3]==='context'?'warnc':'bad'}">${n[3]}</span><div class="mono muted" style="margin-top:3px">${n[4]}</div></td></tr>`).join('');
+  const max=Math.max(...WHY.map(w=>w[1]));$("#whyNot").innerHTML=WHY.sort((a,b)=>b[1]-a[1]).map(([l,v])=>`<div class="funnel" style="grid-template-columns:1fr 120px 28px"><span>${l}</span><div class="bar"><div style="width:${v/max*100}%"></div></div><span class="num" style="text-align:right">${v}</span></div>`).join('');}
+$("#fVerdict").addEventListener('change',renderNews);
+
+/* sources */
+function spark(vals,w=90,h=24){const lo=0.3,hi=0.7,X=i=>i/(vals.length-1||1)*(w-4)+2,Y=v=>h-2-(v-lo)/(hi-lo)*(h-4);return `<svg width="${w}" height="${h}" aria-hidden="true"><path d="${vals.map((v,i)=>(i?'L':'M')+X(i)+','+Y(v)).join('')}" fill="none" stroke="var(--seq)" stroke-width="2"/><circle cx="${X(vals.length-1)}" cy="${Y(vals.at(-1))}" r="3" fill="var(--seq)"/></svg>`}
+function renderSources(){
+  $("#srcTbl tbody").innerHTML=SOURCES.map(s=>{const now=s.hist.at(-1),n=s.right+s.wrong;const muted=now<0.35;
+    return `<tr style="cursor:default"><td><b>${s.name}</b>${muted?' <span class="chip warnc">muted: needs a second source</span>':''}</td><td class="r num">${s.prior.toFixed(2)}</td><td class="r num">${n}</td><td class="r num">${s.right} / ${s.wrong}</td><td style="min-width:160px"><div class="row"><div class="track" style="flex:1"><div class="fill" style="width:${now*100}%"></div></div><b class="num">${now.toFixed(2)}</b> <span class="${now>=s.prior?'up':'down'} small">${now>=s.prior?'▲':'▼'}</span></div></td><td>${spark(s.hist)}</td></tr>`}).join('');
+  const top=[...SOURCES].sort((a,b)=>(b.right+b.wrong)-(a.right+a.wrong)).slice(0,3);
+  lineChart($("#trustChart"),{series:top.map((s,i)=>({name:s.name,values:s.hist,color:css(['--series-1','--series-2','--series-3'][i]),label:s.short})),labels:['Start (prior)','End of Mon session','End of Tue session','Now (Wed, live)'],ticks:[[0,'Start'],[1,'Mon'],[2,'Tue'],[3,'Now']],h:200,yfmt:v=>v.toFixed(2)});
+  $("#learnLog").innerHTML=[...LEARN].reverse().slice(0,6).map(u=>`<li><span class="muted">${u.t.exitT} IST</span> · ${u.S.short} ${u.before.toFixed(2)} → <b>${u.after.toFixed(2)}</b> (${u.t.ticker} ${u.t.excess>0?'beat':'trailed'} SPY by ${Math.abs(u.t.excess).toFixed(1)} pts)${u.after<0.35&&u.before>=0.35?' · <b>now muted</b>':''}</li>`).join('');}
+
+/* rules & emails */
+function renderRules(){
+  const C=[["Max share of portfolio per stock","10%","8%"],["New entries sized at most","8.5%","6.5%"],["Cash floor","5%"],["Sell within","3 trading days (by 15:50 ET on day 3)"],["Direction","Long only (bearish news only closes positions)"],["Max open positions / new trades per day","12 / 8"],["Universe","US-listed common stock, price ≥ $5, avg $ volume ≥ $20M"],["Stop / target","ATR-based, stop 3–8%, target 5–15%"],["Day loss halt / pilot close-all","−3% day / equity < $90,000"],["Trading paused","No"],["Close everything at pilot end","Fri 18 Dec 15:45 ET"]];
+  $("#conds").innerHTML=`<table class="tbl small"><tbody>${C.map(([k,a,b])=>`<tr style="cursor:default"><td class="muted">${k}</td><td>${b?`<span class="diff-old">${a}</span> → <span class="diff-new">${b}</span>`:a}</td></tr>`).join('')}</tbody></table>`;
+  $("#consti").innerHTML=["Paper account only (refuses to start on a live URL)","No margin: Alpaca multiplier 1, cash never below 0","US-listed stocks only: no options, crypto or OTC","Every entry needs a news item with a working link and a written reason","Max per stock can never exceed 25%; cash floor never below 2%","AI spend hard stop $5/day"].map(x=>`<span class="chip ok" style="margin:3px 4px 3px 0">${x}</span>`).join('');
+  $("#versions").innerHTML=[["v2 · Tue 15 Dec 14:12 IST","Max per stock 10% → 8% · email from squad_1 (verified) · ack sent 14:13"],["v1 · Sun 13 Dec 23:00 IST","Pilot rules from the brief: 10% cap, ≤ 3 trading days, news-backed, cash never below 0, ≥ 20 trades"]].map(([t,x])=>`<li><b>${t}</b><br><span class="muted">${x}</span></li>`).join('');
+  $("#reports").innerHTML=[["Wed 16 Dec","19:30:04","5 sold, 4 bought · 3 open"],["Tue 15 Dec","19:30:02","4 bought, 3 sold"],["Mon 14 Dec","19:30:05","Pilot start · tonight's watchlist"]].map(([d,t,x])=>`<div class="spread small" style="padding:6px 0;border-bottom:1px solid var(--line)"><span><b>${d}</b> · ${x}</span><span><span class="muted num">${t} IST</span> · <button class="linkbtn" onclick="previewReport()">preview</button></span></div>`).join('');
+  $("#inTbl tbody").innerHTML=INBOX.map((m,i)=>`<tr onclick="openMail(${i})"><td class="num small">${m.t}</td><td class="small mono">${m.from}</td><td>${m.check==='ok'?'<span class="chip ok">Authorised, verified</span>':m.check==='bad'?'<span class="chip bad">Not authorised</span>':'<span class="chip">Unknown sender</span>'}</td><td class="small">${m.as}</td><td class="small">${m.did}</td></tr>`).join('');}
+function modal(html){const d=document.createElement('div');d.className='modal';d.innerHTML=`<div class="box">${html}<div style="text-align:right;margin-top:12px"><button class="x" onclick="this.closest('.modal').remove()">Close</button></div></div>`;d.addEventListener('click',e=>{if(e.target===d)d.remove()});document.body.appendChild(d)}
+function openMail(i){const m=INBOX[i];modal(`<h3 style="margin:0 0 4px">Email received ${m.t} IST</h3><div class="small muted">From ${m.from}</div><div class="sect"><h4>Message</h4><div class="mail">${m.body}</div></div><div class="sect"><h4>Read as</h4>${m.as} · ${m.did}</div><div class="sect"><h4>Reply sent</h4><div class="mail">${m.reply}</div></div>`)}
+function previewReport(){modal(`<h3 style="margin:0 0 8px">Evening report (sample)</h3><div class="mail">Subject: Anchorline pilot · Wed 16 Dec report · 5 sold, 4 bought · 3 open
+
+Portfolio $${Math.round(EQUITY-1100).toLocaleString()} · +1.4% since $100,000 · SPY +0.5%
+Rules v2 in force (max 8% per stock since Tue 14:12 IST). No rule breaks.
+
+SOLD since last report
+• NOVA  +$640 (+8.0%)  target hit. News: FDA approval (GlobeNewswire) https://example.com/...
+• HLMR  +$418 (+6.0%)  target hit. News: Q3 beat, 8-K item 2.02 https://example.com/...
+• DRVN  −$208 (−3.4%)  stop hit.  News: analyst upgrade (Benzinga) https://example.com/...
+  …
+
+BOUGHT since last report
+• ALDN  170 @ $33.90 (5.8%)  positive FDA advisory vote (GlobeNewswire). Sell by Thu.
+  …
+
+EARLIER TRADES STILL OPEN
+• BRVX  +1.6%  day 3 · will be sold by 02:20 IST tonight at the latest
+
+LEARNING
+• Benzinga analyst ratings 0.36 → 0.33 (DRVN trailed SPY) · now muted: needs a second source
+
+TONIGHT
+• 2 candidates queued from pre-market news: KESS (dividend +20%), ZYPH (federal contract).
+• Completed trades 9 of 20 · on pace.
+
+Cost yesterday $1.06 (AI calls). Dashboard: https://&lt;app&gt;/karthik</div><p class="small muted">On a quiet day the "BOUGHT" section reads: "Nothing bought. 214 items read; 9 reached scoring; none passed. Top 3 rejected and why: …"</p>`)}
+
+/* costs */
+function renderCost(){
+  const tot=COST.reduce((a,c)=>a+c.news+c.reason+c.email,0);
+  $("#costKpis").innerHTML=[kpi("Pilot cost so far","$"+tot.toFixed(2),"AI calls; everything else on free tiers"),kpi("Cost per completed trade","$"+(tot/closed.length).toFixed(2),`${closed.length} trades completed`),kpi("AI calls today","212","≈ 0.41M tokens in · 0.06M out"),kpi("Budget used today","11%","$0.56 of $5.00 hard stop")].join('');
+  const el=$("#costChart"),W=el.clientWidth||640,H=230,m={l:44,r:12,t:12,b:28},max=1.2,bw=Math.min(90,(W-m.l-m.r)/COST.length*0.5);
+  const cols=[['news','Reading news',css('--series-1')],['reason','Writing reasons',css('--series-2')],['email','Reading email',css('--series-3')]];
+  let s=`<div class="legend">${cols.map(c=>`<span><i style="background:${c[2]};height:10px;width:10px;border-radius:2px"></i>${c[1]}</span>`).join('')}</div><svg viewBox="0 0 ${W} ${H}">`;const Y=v=>m.t+(H-m.t-m.b)*(1-v/max);
+  [0,.4,.8,1.2].forEach(v=>s+=`<g class="grid"><line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}"/></g><g class="axis"><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">$${v.toFixed(2)}</text></g>`);
+  COST.forEach((c,i)=>{const cx=m.l+(W-m.l-m.r)*(i+.5)/COST.length;let acc=0;cols.forEach(([k,,col],j)=>{const v=c[k];const y1=Y(acc+v),y0=Y(acc);const top=j===cols.length-1;s+=`<rect x="${cx-bw/2}" y="${y1+(j?0:0)}" width="${bw}" height="${Math.max(0,y0-y1-2)}" fill="${col}" rx="${top?4:0}" data-i="${i}" class="cb"/>`;acc+=v});
+    s+=`<g class="axis"><text x="${cx}" y="${H-8}" text-anchor="middle">${c.d}</text></g><text x="${cx}" y="${Y(acc)-6}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">$${acc.toFixed(2)}</text>`;
+    s+=`<rect x="${cx-bw/2-10}" y="${m.t}" width="${bw+20}" height="${H-m.t-m.b}" fill="transparent" class="hitc" data-i="${i}"/>`});
+  s+=`</svg><div class="small muted">* Wed so far (13:11 ET). Prices from env: input $0.75 / output $3.75 per million tokens.</div>`;el.innerHTML=s;
+  el.querySelectorAll('.hitc').forEach(r=>{const c=COST[+r.dataset.i];r.addEventListener('mousemove',ev=>showTip(`<b>${c.d}</b><br>${cols.map(([k,l,col])=>`<i style="display:inline-block;width:9px;height:9px;background:${col};margin-right:6px;border-radius:2px"></i>${l}: <b>$${c[k].toFixed(2)}</b>`).join('<br>')}<br>Total <b>$${(c.news+c.reason+c.email).toFixed(2)}</b>`,ev,el));r.addEventListener('mouseleave',hideTip)});
+  const maxW=Math.max(...openT.map(t=>t.cur*t.qty/EQUITY*100));
+  $("#audit").innerHTML=[[`Largest position ${maxW.toFixed(1)}% ≤ cap 8%`,'ok'],['Cash $'+Math.round(EQUITY-openT.reduce((a,t)=>a+t.cur*t.qty,0)).toLocaleString()+' ≥ floor; never negative','ok'],['Oldest open hold: BRVX, day 3 of 3, exit order scheduled','warnc'],['Orders without a trade record: 0','ok'],['App records match Alpaca positions: 5 = 5','ok'],['News links that open: 19 / 19','ok'],['Account margin multiplier: 1 (no borrowing)','ok']].map(([x,s])=>`<div style="margin:6px 0"><span class="chip ${s}">${x}</span></div>`).join('')+`<div class="small muted" style="margin-top:8px">Last audit 23:40 IST · next 23:50</div>`;
+  $("#jobTbl tbody").innerHTML=JOBS.map(j=>`<tr style="cursor:default"><td class="mono">${j[0]}</td><td class="small">${j[1]}</td><td class="num small">${j[2]}</td><td class="r num small">${j[3]}</td><td class="small"><span class="chip ${j[4].startsWith('ok')?'ok':'bad'}">${j[4]}</span> <span class="muted">${j[5]}</span></td></tr>`).join('');}
+
+/* ===================== FAMILY ===================== */
+const SHARE=1/14;let famRange='all';
+function renderFamily(){const v=EQUITY*SHARE,st=START*SHARE;$("#famVal").textContent=usd(v);
+  $("#famChg").innerHTML=`<span class="${cls(v-st)}">${arrow(v-st)} ${sgnUsd(v-st)} (${pct((v/st-1)*100,2)})</span> since the pilot began with ${usd(st)}`;
+  const from=famRange==='all'?0:STEPS_PER_DAY*2;
+  lineChart($("#famChart"),{series:[{name:"Family 07's share",values:eq.slice(from).map(x=>Math.round(x*SHARE)),color:css('--series-1')}],labels:xLabels.slice(from).map(x=>x.lab),ticks:famRange==='all'?[[0,'Mon'],[STEPS_PER_DAY,'Tue'],[STEPS_PER_DAY*2,'Wed']]:[[0,'20:00'],[4,'22:00']],h:200,endLabels:false});
+  const wins=closed.filter(t=>t.pnl>0).length;
+  $("#famPlain").innerHTML=`Since Monday the pilot has finished <b>${closed.length}</b> trades: <b>${wins}</b> made money and <b>${closed.length-wins}</b> lost a little, each one capped by a stop. Right now money is spread across <b>${openT.length}</b> companies and ${((EQUITY-openT.reduce((a,t)=>a+t.cur*t.qty,0))/EQUITY*100).toFixed(0)}% is kept in cash. Your family's share is up <b class="${cls(v-st)}">${sgnUsd(v-st)}</b>.`;
+  $("#famStories").innerHTML=[...trades].sort((a,b)=>(b.xd??b.d)*100+(b.xs??b.s)-((a.xd??a.d)*100+(a.xs??a.s))).slice(0,6).map(t=>`<div class="storycard" style="cursor:pointer" onclick="openTrade('${t.id}')"><div class="spread"><span class="h">${t.company}</span><span class="num ${cls(t.pnl)}">${t.open?'holding':sgnUsd(t.pnl*SHARE)+' for you'}</span></div><div class="small" style="margin-top:4px">${t.open?'Bought':'Bought and sold'} after news: ${t.event}.</div><div class="small muted" style="margin-top:4px">${t.open?'Will be sold by '+t.exitNote.split('by ')[1]:t.exitNote}</div></div>`).join('');}
+$$("#famSeg button").forEach(b=>b.addEventListener('click',()=>{$$("#famSeg button").forEach(x=>x.classList.remove('on'));b.classList.add('on');famRange=b.dataset.r;renderFamily()}));
+
+/* ===================== OWNER ===================== */
+function renderOwner(){const ret=(EQUITY/START-1)*100,spyRet=(spy[N-1]/START-1)*100;
+  $("#ownVal").textContent=usd(EQUITY);$("#ownChg").innerHTML=`<span class="${cls(ret)}">${arrow(ret)} ${pct(ret,2)}</span> since $100,000 · the S&amp;P 500 did ${pct(spyRet,2)}`;
+  lineChart($("#ownChart"),{series:[{name:"Portfolio",values:eq,color:css('--series-1'),label:"Portfolio"},{name:"S&P 500 (SPY)",values:spy,color:css('--bench'),dash:"6 4",label:"S&P 500"}],labels:xLabels.map(x=>x.lab),ticks:[[0,'Mon'],[STEPS_PER_DAY,'Tue'],[STEPS_PER_DAY*2,'Wed']],h:240});
+  $("#own1").innerHTML=`<div class="lab">Trades completed</div><div class="val num">${closed.length} <span class="muted" style="font-size:15px">of 20 needed</span></div><div class="note">${openT.length} more will close by Friday</div>`;
+  $("#own2").innerHTML=`<div class="lab">Beat the market</div><div class="val num">${closed.filter(t=>t.excess>0).length} of ${closed.length}</div><div class="note">trades that did better than the S&amp;P 500 while held</div>`;
+  $("#own3").innerHTML=`<div class="lab">Rules held</div><div class="val">All</div><div class="note">no stock above the cap · cash never below zero · every trade tied to news</div>`;
+  const b=[...closed].sort((a,b)=>b.pnl-a.pnl);const one=(t,l)=>`<div class="storycard" style="cursor:pointer;margin-top:8px" onclick="openTrade('${t.id}')"><div class="spread"><span class="h">${l}: ${t.ticker} · ${t.company}</span><b class="num ${cls(t.pnl)}">${sgnUsd(t.pnl)}</b></div><div class="small muted">${t.event} · ${t.exitNote}</div></div>`;
+  $("#bestWorst").innerHTML=one(b[0],'Best')+one(b.at(-1),'Worst');
+  const lg=[...openT].sort((a,b)=>b.cur*b.qty-a.cur*a.qty)[0];$("#ownLargest").textContent=`${lg.company} at ${(lg.cur*lg.qty/EQUITY*100).toFixed(1)}%`;}
+
+/* ===================== HOW ===================== */
+function renderHow(){$("#flow").innerHTML=[["1","Read","Every 5 min: Alpaca News (Benzinga), SEC 8-K filings, company newswires."],["2","Understand","AI turns each item into facts: company, event, direction, materiality, quotes. Max 3 look-ups."],["3","Check & decide","Code checks the quote and link, scores it with source trust, applies every limit, sizes the trade."],["4","Trade","Paper order at Alpaca with stop and target attached. Sold by day 3 at the latest."],["5","Learn","After each sale: did it beat the S&P 500? Source trust goes up or down."],["6","Report","19:30 IST email to Karthik; three live views; Karthik changes rules by email."]].map(([n,h,t])=>`<div class="s"><span class="n">${n}</span><div style="font-weight:650">${h}</div><div class="small muted" style="margin-top:4px">${t}</div></div>`).join('');
+  $("#day").innerHTML=[["18:00–19:20","Pre-market scan of overnight and early news; candidates queued"],["19:30","Evening report emailed to Karthik"],["20:00","US market opens"],["20:05","Queued entries placed (re-checked for gap and rules)"],["20:15–01:30","Scan every 5 min; exits checked every minute"],["01:30","No new entries after this (Fri: 23:30)"],["02:20","Day-3 positions sold"],["02:30","US market closes"],["02:40","Day totals, trust snapshot and costs saved"],["All day","Inbox checked every 2 min; auditor every 10 min"]].map(([t,x])=>`<li><b class="num">${t}</b> · ${x}</li>`).join('');}
+
+/* ===================== ROUTING ===================== */
+function goView(v){$$(".views button").forEach(b=>b.classList.toggle('on',b.dataset.view===v));["karthik","family","owner","how"].forEach(k=>$("#v-"+k).classList.toggle('hide',k!==v));history.replaceState(null,'','#'+v);rerender(v)}
+function goTab(t){$$(".tabs button").forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$$("[data-pane]").forEach(p=>p.classList.toggle('hide',p.dataset.pane!==t));if(t==='ov')renderEq();if(t==='src')renderSources();if(t==='cost')renderCost()}
+$$(".views button").forEach(b=>b.addEventListener('click',()=>goView(b.dataset.view)));
+$$(".tabs button").forEach(b=>b.addEventListener('click',()=>goTab(b.dataset.tab)));
+$$("#rangeSeg button").forEach(b=>b.addEventListener('click',()=>{$$("#rangeSeg button").forEach(x=>x.classList.remove('on'));b.classList.add('on');eqRange=b.dataset.r;renderEq()}));
+function rerender(v){v=v||location.hash.slice(1)||'karthik';if(v==='karthik'){renderKpis();renderEq();ring();expo();activity();renderTrades();renderNews();renderSources();renderRules();renderCost()}if(v==='family')renderFamily();if(v==='owner')renderOwner();if(v==='how')renderHow()}
+$("#theme").addEventListener('click',()=>{const d=document.documentElement;const dark=d.dataset.theme!=='dark';d.dataset.theme=dark?'dark':'light';$('#theme').textContent=dark?'Light':'Dark';try{localStorage.setItem('anc-theme',d.dataset.theme)}catch(e){}rerender(location.hash.slice(1))});
+try{const t=localStorage.getItem('anc-theme');if(t){document.documentElement.dataset.theme=t;$('#theme').textContent=t==='dark'?'Light':'Dark'}}catch(e){}
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>rerender(location.hash.slice(1)),150)});
+// countdown tick (sample clock)
+let secs=2*3600+49*60;setInterval(()=>{secs=Math.max(0,secs-1);$("#cd").textContent=`${Math.floor(secs/3600)}h ${String(Math.floor(secs%3600/60)).padStart(2,'0')}m`},1000);
+addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(["karthik","family","owner","how"].includes(v))goView(v)});
+const startView=(location.hash.slice(1)||'karthik');goView(["karthik","family","owner","how"].includes(startView)?startView:'karthik');
+</script>
+</body>
+</html>
