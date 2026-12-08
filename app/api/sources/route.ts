@@ -1,4 +1,4 @@
 import { withErrors } from "@/lib/api";
-import { LEARN, SOURCES } from "@/lib/data";
-import { trust } from "@/lib/engine/learning";
-export const GET = withErrors(() => ({ sources: SOURCES.map(({ tr, ...s }) => ({ ...s, trust: trust(tr), muted: trust(tr) < 0.35 })), updates: LEARN.map((u) => ({ trade: u.t.id, source: u.S.k, before: u.before, after: u.after })) }));
+import { getPilot } from "@/lib/getPilot";
+export const dynamic = "force-dynamic";
+export const GET = withErrors(async () => { const p = await getPilot(); return { sources: p.sources.map((s) => ({ ...s, muted: s.trust < 0.35 })), updates: p.learn }; });

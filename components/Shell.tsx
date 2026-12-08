@@ -3,14 +3,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { formatInTimeZone } from "date-fns-tz";
-import { trades } from "@/lib/data";
+import useSWR from "swr";
+import type { Pilot } from "@/lib/pilot";
 import { TradeDetail } from "./TradeDetail";
 
 type Ui = { openTrade: (id: string) => void; modal: (node: ReactNode) => void; goTab: (t: string) => void; tab: string; setTab: (t: string) => void };
 const Ctx = createContext<Ui>(null!);
 export const useUi = () => useContext(Ctx);
+const PCtx = createContext<Pilot>(null!);
+export const usePilot = () => useContext(PCtx);
 
-const DEMO = process.env.NEXT_PUBLIC_DEMO !== "0";
+const DEMO = process.env.NEXT_PUBLIC_DEMO !== "0"; // demo clock only; data mode comes from the server
 const VIEWS: [string, string, string][] = [["/karthik", "Karthik", "karthik"], ["/family/family-07", "Family 07", "family"], ["/owner", "Mr Anand", "owner"], ["/how", "How it works", "how"]];
 
 function useClock() {
@@ -30,7 +33,9 @@ function pilotDay(now: Date) {
   return `Day ${Number(d.slice(8)) - 13} of 5 · paper`;
 }
 
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({ children, initial }: { children: ReactNode; initial: Pilot }) {
+  const { data, error } = useSWR<Pilot>("/api/pilot", (u: string) => fetch(u).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }), { fallbackData: initial, refreshInterval: 30000, revalidateOnFocus: true });
+  const pilot: Pilot = error && data ? { ...data, delayed: true } : data ?? initial;
   const path = usePathname(); const now = useClock();
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [tradeId, setTradeId] = useState<string | null>(null);
@@ -40,12 +45,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const setTab = useCallback((t: string) => { setTabState(t); history.replaceState(null, "", t === "ov" ? location.pathname : `?tab=${t}`); }, []);
   const toggle = () => { const n = theme === "dark" ? "light" : "dark"; setTheme(n); document.documentElement.dataset.theme = n; try { localStorage.setItem("anc-theme", n); } catch (e) { console.warn("theme not saved", e); } };
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setTradeId(null); setModal(null); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
-  const t = tradeId ? trades.find((x) => x.id === tradeId) : null;
+  const t = tradeId ? pilot.trades.find((x) => x.id === tradeId) : null;
   const ms = now ? marketState(now) : null;
   const ist = now ? formatInTimeZone(now, "Asia/Kolkata", "EEE d MMM · HH:mm") + " IST · " + formatInTimeZone(now, "America/New_York", "HH:mm") + " ET" : "";
   const ui: Ui = { openTrade: setTradeId, modal: setModal, goTab: setTab, tab, setTab };
   return (
-    <Ctx.Provider value={ui}>
+    <PCtx.Provider value={pilot}><Ctx.Provider value={ui}>
       <a className="skip" href="#main">Skip to content</a>
       <div className="top"><div className="top-in">
         <Link href="/" className="brand" style={{ textDecoration: "none", color: "inherit" }}>
@@ -58,13 +63,15 @@ export function Shell({ children }: { children: ReactNode }) {
         <nav className="views" aria-label="Choose a view">{VIEWS.map(([href, l, k]) => <Link key={k} href={href} className={path.startsWith("/" + k) ? "on" : ""} aria-current={path.startsWith("/" + k) ? "page" : undefined}>{l}</Link>)}</nav>
         <button className="theme" onClick={toggle} aria-label="Toggle dark mode">{theme === "dark" ? "Light" : "Dark"}</button>
       </div></div>
-      {DEMO && <div className="banner">Demo data · <b>fictional companies</b> · example.com links · the live app reads Alpaca and Supabase</div>}
+      {pilot.mode === "demo" && <div className="banner">Demo data · <b>fictional companies</b> · example.com links · set NEXT_PUBLIC_DEMO=0 for the live view</div>}
+      {pilot.delayed && <div className="banner" role="status" style={{ background: "var(--warn-bg, #fff4d6)" }}>Live data is delayed: the last read failed, so this may be out of date. Retrying every 30 seconds.</div>}
+      {pilot.kill.active && <div className="banner" role="alert">Trading halted: {pilot.kill.types.join(", ")}. Existing positions are managed by the exit monitor.</div>}
       <main id="main">{children}</main>
       <div className={`scrim ${t ? "on" : ""}`} onClick={() => setTradeId(null)} />
       <aside className={`drawer ${t ? "on" : ""}`} aria-hidden={!t} aria-label="Trade details" role="dialog">
-        {t && <div className="in"><div className="spread"><div className="mono muted">{t.id}</div><div className="row"><Link className="linkbtn small" href={`/trades/${t.id}`}>Permalink</Link><button className="x" onClick={() => setTradeId(null)} aria-label="Close">Close ✕</button></div></div><TradeDetail t={t} /></div>}
+        {t && <div className="in"><div className="spread"><div className="mono muted">{t.id}</div><div className="row"><Link className="linkbtn small" href={`/trades/${t.id}`}>Permalink</Link><button className="x" onClick={() => setTradeId(null)} aria-label="Close">Close ✕</button></div></div><TradeDetail t={t} p={pilot} /></div>}
       </aside>
       {modalNode && <div className="modal" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setModal(null); }}><div className="box">{modalNode}<div style={{ textAlign: "right", marginTop: 12 }}><button className="x" onClick={() => setModal(null)}>Close</button></div></div></div>}
-    </Ctx.Provider>
+    </Ctx.Provider></PCtx.Provider>
   );
 }

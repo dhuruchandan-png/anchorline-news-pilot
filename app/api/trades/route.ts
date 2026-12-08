@@ -1,6 +1,7 @@
 import { withErrors } from "@/lib/api";
-import { trades } from "@/lib/data";
-export const GET = withErrors((req) => {
-  const p = new URL(req.url).searchParams, status = p.get("status"), source = p.get("source"), event = p.get("event"), q = p.get("q")?.toLowerCase();
-  return trades.filter((t) => (!status || t.status === status) && (!source || t.src === source) && (!event || t.etype === event) && (!q || (t.ticker + t.company).toLowerCase().includes(q)));
+import { getPilot } from "@/lib/getPilot";
+export const dynamic = "force-dynamic";
+export const GET = withErrors(async (req) => {
+  const q0 = new URL(req.url).searchParams, status = q0.get("status"), source = q0.get("source"), event = q0.get("event"), q = q0.get("q")?.toLowerCase();
+  return (await getPilot()).trades.filter((t) => (!status || t.status === status) && (!source || t.src === source) && (!event || t.etype === event) && (!q || (t.ticker + t.company).toLowerCase().includes(q)));
 });
