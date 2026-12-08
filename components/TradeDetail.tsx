@@ -10,7 +10,7 @@ export function TradeDetail({ t, p }: { t: Trade; p: Pilot }) {
     <div className="row small" style={{ flexWrap: "wrap" }}>{chip}<Chip>{t.etype}</Chip><Chip>Long</Chip><span className={`num ${cls(t.pnl)}`} style={{ fontWeight: 650 }}>{sgnUsd(t.pnl, 2)} ({pct(t.pct)}) · vs SPY {pct(t.excess)}</span></div>
     <div className="sect"><h4>Written reason</h4><p style={{ margin: 0, fontSize: 14, lineHeight: 1.6 }}>{t.reason || "No reason stored."}</p><div className="small muted" style={{ marginTop: 4 }}>Numbers checked by code · reason source: {t.reasonSource || "unknown"}</div></div>
     <div className="sect"><h4>The news it came from</h4><div className="news">{t.url ? <a href={t.url} target="_blank" rel="noopener noreferrer">{t.company}: {t.event} ↗</a> : <span>{t.event}</span>}
-      <div className="small muted" style={{ marginTop: 4 }}>{src} · published {t.pub || "n/a"} · link checked: {t.linkOk ? "opens ✓" : "not confirmed"}</div>
+      <div className="small muted" style={{ marginTop: 4 }}>{src} · published {t.pub || "n/a"} · link checked: {t.linkNote || (t.linkOk ? "opens ✓" : "not confirmed")}</div>
       {t.quote && <div className="small" style={{ marginTop: 8 }}>Quoted fact used: <i>“{t.quote}”</i> (found in the article text)</div>}</div></div>
     <div className="sect"><h4>Why the score was {t.score}</h4>
       {([["Materiality (AI, 1–5)", t.mat / 5, `${t.mat}/5`], ["Confidence (AI)", t.conf, t.conf], ["Source trust at entry", t.trust, t.trust.toFixed(2)], ["Freshness", t.fresh, t.fresh]] as [string, number, string | number][]).map(([l, v, s]) =>

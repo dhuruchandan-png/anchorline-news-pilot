@@ -3,9 +3,9 @@ import { quoteInText } from "../engine/quotes";
 
 export const EVENT_TYPES = ["earnings_beat", "earnings_miss", "guidance_raise", "guidance_cut", "fda_approval", "fda_rejection", "trial_success", "trial_failure", "contract_win", "contract_loss", "m_and_a_target", "m_and_a_acquirer", "buyback", "dividend_change", "offering_dilution", "analyst_upgrade", "analyst_downgrade", "executive_change", "legal_regulatory", "product_launch", "macro", "other"] as const;
 export const Deep = z.object({
-  ticker: z.string(), company_name: z.string(), sector: z.string().nullish(), is_specific_event: z.boolean(), event_type: z.enum(EVENT_TYPES), direction: z.enum(["bullish", "bearish", "neutral"]),
-  materiality: z.number().int().min(1).max(5), confidence: z.number().min(0).max(1), is_rumor_or_unconfirmed: z.boolean(), is_rehash_of_older_news: z.boolean(),
-  evidence_quotes: z.array(z.string()), key_numbers: z.array(z.object({ label: z.string(), value: z.number(), quote: z.string() })), event_time: z.string().nullish(),
+  ticker: z.string(), company_name: z.string(), sector: z.string().nullish(), is_specific_event: z.boolean(), event_type: z.enum(EVENT_TYPES).catch("other"), direction: z.enum(["bullish", "bearish", "neutral"]).catch("neutral"), // an unknown label is "other"/"neutral", never a crash
+  materiality: z.coerce.number().transform((n) => Math.min(5, Math.max(1, Math.round(n)))), confidence: z.coerce.number().transform((n) => Math.min(1, Math.max(0, n))), is_rumor_or_unconfirmed: z.boolean(), is_rehash_of_older_news: z.boolean(),
+  evidence_quotes: z.array(z.string()).default([]), key_numbers: z.array(z.object({ label: z.string(), value: z.coerce.number(), quote: z.string() })).default([]), event_time: z.string().nullish(),
   sufficient: z.boolean(), insufficient_reason: z.string().nullish(), one_line_summary: z.string(),
 });
 export type DeepOut = z.infer<typeof Deep>;

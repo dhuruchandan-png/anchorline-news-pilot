@@ -36,7 +36,7 @@ export const HANDLERS: Record<string, Handler> = {
   "final-report": async (db) => buildAndSendReport(db, new Date(), "final_report"),
   "link-check": async (db) => {
     const rows = await db`select i.id, i.url from news_items i join trades t on t.news_id = i.id where t.mode='live'`; let bad = 0;
-    for (const r of rows) { const l = await linkOk(String(r.url)); if (!l.ok) bad++; await db`update news_items set link_ok=${l.ok}, link_checked_at=now() where id=${r.id}`; }
+    for (const r of rows) { const l = await linkOk(String(r.url)); if (!l.ok) bad++; await db`update news_items set link_ok=${l.ok}, link_status=${l.status}, link_checked_at=now() where id=${r.id}`; }
     return { checked: rows.length, bad };
   },
   /** The one every-minute ping: runs whatever is due now, within a time budget; one failed job never stops the others. */

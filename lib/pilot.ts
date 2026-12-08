@@ -6,7 +6,7 @@ export type Trade = {
   entryTs: number; entryT: string; entryET: string; exitT: string | null; exitET: string | null; xpx: number | null; exitNote: string;
   entryLimit: number; stop: number; target: number; entryMaxPct: number; conditionsVersion: number;
   mat: number; conf: number; fresh: number; gap: number | null; trust: number; trustBefore: number | null; trustAfter: number | null; score: number;
-  url: string; linkOk: boolean; pub: string; quote: string; reason: string; reasonSource: string;
+  url: string; linkOk: boolean; linkNote: string; pub: string; quote: string; reason: string; reasonSource: string;
   checks: Check[]; entryIdx: number; exitIdx: number | null;
 };
 export type SourceRow = { k: string; name: string; short: string; prior: number; why: string; trust: number; right: number; wrong: number; hist: number[] };

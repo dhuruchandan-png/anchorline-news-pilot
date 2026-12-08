@@ -30,7 +30,7 @@ async function store(db: Db, items: NewsItem[], mode: string) {
     added++;
     if (!it.symbols.length) continue; // link check only items that can become a trade
     const l = await linkOk(it.url); if (!l.ok) broken++;
-    await db`update news_items set link_ok=${l.ok}, final_url=${l.finalUrl}, link_checked_at=now() where id=${ins[0].id}`;
+    await db`update news_items set link_ok=${l.ok}, link_status=${l.status}, final_url=${l.finalUrl}, link_checked_at=now() where id=${ins[0].id}`;
   }
   return { added, duplicates: dup, broken_links: broken };
 }

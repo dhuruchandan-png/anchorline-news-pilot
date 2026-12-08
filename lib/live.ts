@@ -37,7 +37,7 @@ export async function getLivePilot(now = new Date()): Promise<Pilot> {
   const [conds, snaps, trows, tu, srcs, td, na, ds, inbox, reps, costs, jobs, audit, kills, fams, outs] = await Promise.all([
     db`select version, "values", diff, effective_from, applied_by, note from conditions order by version desc`,
     db`select ts, equity, cash, spy_price from equity_snapshots where mode='live' and ts >= ${startIso} order by ts`,
-    db`select t.*, n.url as news_url, n.link_ok as news_link_ok, n.published_at as news_pub, n.headline as news_headline from trades t left join news_items n on n.id = t.news_id where t.mode='live' and t.status in ('open','closed') order by t.entry_filled_at nulls last`,
+    db`select t.*, n.url as news_url, n.link_ok as news_link_ok, n.link_status as news_link_status, n.link_status as news_link_status, n.published_at as news_pub, n.headline as news_headline from trades t left join news_items n on n.id = t.news_id where t.mode='live' and t.status in ('open','closed') order by t.entry_filled_at nulls last`,
     db`select u.*, t.symbol, t.exit_filled_at from trust_updates u left join trades t on t.id = u.trade_id order by u.created_at`,
     db`select * from sources order by source_key`,
     db`select to_char(date,'YYYY-MM-DD') as d, source_key, trust from trust_daily order by date`,
@@ -99,7 +99,7 @@ export async function getLivePilot(now = new Date()): Promise<Pilot> {
       exitNote: String(r.exit_reason_text ?? r.exit_reason_code ?? (open && r.exit_due_at ? `Open · sell by ${etFull(r.exit_due_at)}` : "")),
       entryLimit: num(r.entry_limit), stop: num(r.stop_price), target: num(r.target_price), entryMaxPct: entryMax.get(num(r.conditions_version)) ?? cap, conditionsVersion: num(r.conditions_version, 1),
       mat: num(sc.materiality), conf: num(sc.confidence), fresh: num(sc.freshness), gap: sc.gap_pct == null ? null : num(sc.gap_pct), trust: num(sc.trust), trustBefore: u ? num(u.trust_before) : null, trustAfter: u ? num(u.trust_after) : null, score: num(r.score),
-      url: String(r.news_url ?? ""), linkOk: r.news_link_ok === true, pub: r.news_pub ? etFull(r.news_pub) : "", quote: quote.get(String(r.news_id)) ?? "", reason: String(r.reason_text ?? ""), reasonSource: String(r.reason_source ?? ""),
+      url: String(r.news_url ?? ""), linkOk: r.news_link_ok === true, linkNote: r.news_link_ok !== true ? "not confirmed" : num(r.news_link_status) >= 400 ? `opens in a browser; this publisher blocks automated checks (HTTP ${r.news_link_status})` : "opens ✓", pub: r.news_pub ? etFull(r.news_pub) : "", quote: quote.get(String(r.news_id)) ?? "", reason: String(r.reason_text ?? ""), reasonSource: String(r.reason_source ?? ""),
       checks: rc.map((c) => ({ label: `${c.name}: ${c.value} (limit ${c.limit})`, ok: !!c.ok })), entryIdx: nearest(ms, et), exitIdx: xt ? nearest(ms, xt) : null,
     };
   });

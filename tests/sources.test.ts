@@ -25,3 +25,14 @@ describe("alpaca news", () => {
     expect(n).toMatchObject({ sourceKey: "alpaca:fiscal.ai", providerId: "7", symbols: ["ACME"], headline: "Acme beats Q3", body: "EPS of $1.42" });
   });
 });
+
+import { linkVerdict } from "../lib/links";
+describe("link verdict", () => {
+  it("2xx and 3xx open", () => { expect(linkVerdict(200, "x.test").ok).toBe(true); expect(linkVerdict(301, "x.test").ok).toBe(true); });
+  it("an anti-bot status counts only for known publishers and is marked blocked", () => {
+    expect(linkVerdict(403, "www.prnewswire.com")).toEqual({ ok: true, blocked: true });
+    expect(linkVerdict(403, "ir.alxoncology.com").ok).toBe(true);
+    expect(linkVerdict(403, "random-blog.test").ok).toBe(false);
+  });
+  it("dead links and timeouts never pass, even on a known publisher", () => { expect(linkVerdict(404, "www.prnewswire.com").ok).toBe(false); expect(linkVerdict(500, "www.businesswire.com").ok).toBe(false); expect(linkVerdict(null, "www.businesswire.com").ok).toBe(false); });
+});
