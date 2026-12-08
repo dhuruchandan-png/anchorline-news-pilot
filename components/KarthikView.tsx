@@ -15,7 +15,7 @@ export function KarthikView() {
   return <section>
     <div className="hdr"><div><h1>Investment head view</h1><p>Every trade, its reason and news, the rules in force, and what the system costs to run.</p></div>
       <div className="row small" style={{ flexWrap: "wrap" }}><Chip kind={p.breaches ? "bad" : "ok"}>{p.breaches ? `${p.breaches} rule check failing` : "All rules held"}</Chip><Chip kind={p.kill.active ? "bad" : "ok"}>{p.kill.active ? `Kill switch tripped: ${p.kill.types.join(", ")}` : "Kill switches armed, none tripped"}</Chip><Chip kind={p.breaches ? "bad" : "ok"}>Auditor: {p.breaches} breaches</Chip></div></div>
-    <div className="tabs" role="tablist">{TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+    <div className="tabs" role="tablist">{TABS.map(([k, l]) => <button key={k} data-testid={`tab-${k}`} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
     {p.phase === "before" && !p.trades.length && <div className="callout" style={{ marginBottom: 14 }}><b>Waiting for the first trade.</b> {p.pace.note} Everything below fills in from real Alpaca paper fills and stored news; nothing here is sample data.</div>}
     {tab === "ov" && <Overview />}{tab === "tr" && <Trades />}{tab === "nw" && <News />}{tab === "src" && <Sources />}{tab === "rules" && <Rules />}{tab === "cost" && <Costs />}
   </section>;
@@ -81,7 +81,7 @@ function Trades() {
       <select aria-label="Event type" value={evt} onChange={(e) => setEvt(e.target.value)}><option value="">All event types</option>{[...new Set(trades.map((t) => t.etype))].sort().map((e) => <option key={e}>{e}</option>)}</select>
       <input type="search" aria-label="Search" placeholder="Search ticker or company" value={q} onChange={(e) => setQ(e.target.value)} /><span className="muted small">{rows.length} of {trades.length} trades</span></div>
     <div className="tblwrap"><table className="tbl" data-testid="trades-table"><thead><tr>{th("id", "Trade")}{th("ticker", "Stock")}{th("event", "News event")}{th("src", "Source")}{th("entry", "Bought (IST)")}{th("weight", "Size", true)}{th("pnl", "P&L", true)}{th("excess", "vs SPY", true)}{th("status", "Status / exit")}</tr></thead>
-      <tbody>{rows.map((t) => <tr key={t.id} tabIndex={0} onClick={() => openTrade(t.id)} onKeyDown={(e) => e.key === "Enter" && openTrade(t.id)}>
+      <tbody>{rows.map((t) => <tr key={t.id} data-testid={`trade-${t.id}`} tabIndex={0} onClick={() => openTrade(t.id)} onKeyDown={(e) => e.key === "Enter" && openTrade(t.id)}>
         <td className="mono">{t.id}</td><td><span className="t">{t.ticker}</span><div className="muted small">{t.company}</div></td><td>{t.event}<div className="muted small">{t.etype}</div></td><td className="small">{srcName(t.src)}</td><td className="num small">{t.entryT}</td><td className="r num">{t.weight.toFixed(1)}%</td>
         <td className={`r num ${cls(t.pnl)}`}>{sgnUsd(t.pnl)}<div className="small">{pct(t.pct)}</div></td><td className={`r num ${cls(t.excess)}`}>{pct(t.excess)}</td>
         <td className="small">{t.open ? <Chip kind="wait">Open</Chip> : <Chip kind={t.excess > 0 ? "ok" : "bad"}>Closed</Chip>}<div className="muted" style={{ marginTop: 3 }}>{t.exitNote}</div></td></tr>)}</tbody></table>

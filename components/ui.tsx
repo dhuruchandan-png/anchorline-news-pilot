@@ -5,7 +5,7 @@ export { usd, sgnUsd, pct, cls, arrow } from "@/lib/fmt";
 import { usd } from "@/lib/fmt";
 export const Chip = ({ kind, children }: { kind?: "ok" | "bad" | "wait" | "warnc"; children: ReactNode }) => <span className={`chip ${kind ?? ""}`}>{children}</span>;
 export const Card = ({ children, style, className = "" }: { children: ReactNode; style?: React.CSSProperties; className?: string }) => <div className={`card ${className}`} style={style}>{children}</div>;
-export const Kpi = ({ lab, val, note }: { lab: ReactNode; val: ReactNode; note: ReactNode }) => <div className="card kpi"><div className="lab">{lab}</div><div className="val num">{val}</div><div className="note">{note}</div></div>;
+export const Kpi = ({ lab, val, note }: { lab: ReactNode; val: ReactNode; note: ReactNode }) => <div className="card kpi" data-testid={`kpi-${String(lab).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}><div className="lab">{lab}</div><div className="val num">{val}</div><div className="note">{note}</div></div>;
 
 export function Seg<T extends string>({ opts, value, onChange, label }: { opts: [T, string][]; value: T; onChange: (v: T) => void; label: string }) {
   return <div className="seg" role="group" aria-label={label}>{opts.map(([k, l]) => <button key={k} className={value === k ? "on" : ""} aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}</div>;

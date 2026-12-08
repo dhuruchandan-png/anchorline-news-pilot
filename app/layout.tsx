@@ -12,7 +12,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem('anc-theme');document.documentElement.dataset.theme=t||'dark'}catch(e){}` }} /></head>
-      <body><Shell initial={initial}>{children}</Shell></body>
+      <body><Shell initial={initial}>{children}</Shell><footer className="foot" data-testid="footer">Paper money only · not investment advice · build <code>{process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "dev"}</code> · <a href="https://github.com/dhuruchandan-png/anchorline-news-pilot">source</a></footer></body>
     </html>
   );
 }

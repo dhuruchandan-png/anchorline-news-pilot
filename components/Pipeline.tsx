@@ -30,7 +30,7 @@ export function Pipeline() {
   return <div className="card pipe">
     <div className="spread"><div><h3>Live decision pipeline</h3><p className="sub">Click a stage. Every headline ends with exactly one verdict, and code makes the call, not the model.</p></div>
       <div className="seg" role="group" aria-label="News filter">{(["all", "traded", "rejected", "context"] as const).map((k) => <button key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}>{k === "all" ? "All" : KIND[k]}</button>)}</div></div>
-    <div className="stages">{funnel.map(([l, v], i) => <button key={l} className={`stage ${sel === i ? "on" : ""}`} onClick={() => setSel(i)} aria-pressed={sel === i} style={{ ["--w" as string]: `${Math.max(6, (v / top) * 100)}%`, ["--i" as string]: i }}>
+    <div className="stages">{funnel.map(([l, v], i) => <button key={l} data-testid={`stage-${i}`} className={`stage ${sel === i ? "on" : ""}`} onClick={() => setSel(i)} aria-pressed={sel === i} style={{ ["--w" as string]: `${Math.max(6, (v / top) * 100)}%`, ["--i" as string]: i }}>
       <span className="sn">{i + 1}</span><span className="sv num"><Count n={v} /></span><span className="sl">{l}</span><span className="sbar"><i /></span></button>)}</div>
     <div className="pipe-body">
       <div className="callout stage-info"><b>{funnel[sel][0]}</b> · {funnel[sel][1].toLocaleString()} today<br /><span className="muted">{STAGE_INFO[sel] ?? ""}</span></div>
