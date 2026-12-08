@@ -24,7 +24,7 @@ async function gmail(db: Db, path: string, init: RequestInit = {}) {
   const { token } = await accessToken(db);
   const res = await fetch(`${API}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`Gmail API ${path.split("?")[0]} ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  return res.json() as Promise<any>;
+  return res.json() as Promise<{ messages?: { id: string }[]; raw: string }>;
 }
 
 export async function sendViaApi(db: Db, m: { to: string; subject: string; text: string; inReplyTo?: string }) {
@@ -38,7 +38,7 @@ export async function sendViaApi(db: Db, m: { to: string; subject: string; text:
 export async function fetchUnread(db: Db) {
   const list = await gmail(db, "/messages?q=" + encodeURIComponent("in:inbox is:unread") + "&maxResults=25");
   const out: { id: string; mail: Awaited<ReturnType<typeof simpleParser>> }[] = [];
-  for (const m of (list.messages ?? []) as { id: string }[]) {
+  for (const m of (list.messages ?? [])) {
     const g = await gmail(db, `/messages/${m.id}?format=raw`);
     out.push({ id: m.id, mail: await simpleParser(Buffer.from(g.raw, "base64url")) });
   }
