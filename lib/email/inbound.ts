@@ -7,6 +7,7 @@ import { gemini, parseJson } from "../ai/gemini";
 import type { Db } from "../pipeline/common";
 import { loadConditions } from "../pipeline/common";
 import { sendMail } from "./send";
+import { connected, fetchUnread, markRead, oauthConfigured } from "./gmailApi";
 
 /** Verified = From matches AND the receiving server's SPF or DKIM passed. A matching From alone can be forged, so it only allows tightening. */
 export function senderStatus(from: string, authResults: string, authorized = process.env.AUTHORIZED_SENDER ?? CONSTITUTION.reportAlwaysTo): SenderStatus {
@@ -24,7 +25,7 @@ export async function classify(db: Db, subject: string, text: string) {
 
 export async function handleEmail(db: Db, m: { messageId: string; from: string; subject: string; text: string; auth: string; receivedAt: Date }) {
   const status = senderStatus(m.from, m.auth);
-  const ins = await db`insert into emails_in(message_id, from_addr, to_addr, subject, text_body, auth_results, sender_status, received_at, status) values (${m.messageId}, ${m.from}, ${process.env.GMAIL_USER ?? null}, ${m.subject}, ${m.text.slice(0, 8000)}, ${m.auth}, ${status}, ${m.receivedAt.toISOString()}, 'received') on conflict (message_id) do nothing returning id`;
+  const ins = await db`insert into emails_in(message_id, from_addr, to_addr, subject, text_body, auth_results, sender_status, received_at, status) values (${m.messageId}, ${m.from}, ${process.env.GMAIL_USER ?? process.env.GMAIL_ADDRESS ?? null}, ${m.subject}, ${m.text.slice(0, 8000)}, ${m.auth}, ${status}, ${m.receivedAt.toISOString()}, 'received') on conflict (message_id) do nothing returning id`;
   if (!ins.length) return "duplicate";
   const id = ins[0].id as string, upd = (intent: string, action: string) => db`update emails_in set intent=${intent}, action_taken=${action}, status='done' where id=${id}`;
   let parsed;
@@ -52,6 +53,14 @@ export async function handleEmail(db: Db, m: { messageId: string; from: string; 
 
 /** Poll the shared mailbox for unseen mail. A mailbox failure is an error, not "no mail". */
 export async function pollInbox(db: Db) {
+  if (oauthConfigured() && (await connected(db))) {
+    const out: string[] = [];
+    for (const { id, mail: p } of await fetchUnread(db)) {
+      out.push(await handleEmail(db, { messageId: p.messageId ?? `gmail-${id}`, from: p.from?.value[0]?.address ?? "", subject: p.subject ?? "", text: p.text ?? "", auth: String(p.headers.get("authentication-results") ?? ""), receivedAt: p.date ?? new Date() }));
+      await markRead(db, id);
+    }
+    return { status: "ok", handled: out.length, results: out };
+  }
   const user = process.env.GMAIL_USER, pass = process.env.GMAIL_APP_PASSWORD;
   if (!user || !pass) return { status: "skipped", reason: "Gmail credentials are not set" };
   const c = new ImapFlow({ host: "imap.gmail.com", port: 993, secure: true, auth: { user, pass }, logger: false }), out: string[] = [];
