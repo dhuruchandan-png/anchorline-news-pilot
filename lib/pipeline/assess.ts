@@ -62,8 +62,8 @@ export async function assessPending(db: Db, now = new Date(), limit = 30) {
   const trustRows = await db`select source_key, trust from sources`, trust = (k: string) => c.sources.trust_overrides[k] ?? Number(trustRows.find((r) => r.source_key === k)?.trust ?? 0.5);
   const close = lastClose(now);
   const errors: string[] = [], deepQueue: Item[] = [], tri = new Map<string, z.infer<typeof Triage>[number]>();
-  for (let n = 0; n < items.length; n += 20) {
-    const batch = items.slice(n, n + 20);
+  for (let n = 0; n < items.length; n += 10) {
+    const batch = items.slice(n, n + 10);
     try {
       const r = await gemini(db, { purpose: "triage", system: PROMPTS.triage.system, contents: [{ role: "user", parts: [{ text: batch.map((i) => wrap({ ...i, body_text: "", summary: i.summary.slice(0, 400) })).join("\n") }] }], json: true });
       for (const t of Triage.parse(parseJson(r.text))) tri.set(t.id, t);

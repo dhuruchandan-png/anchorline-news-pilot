@@ -13,7 +13,7 @@ export async function spentToday(db: Db) {
   return Number(r[0].s);
 }
 
-/** The only model gateway. 20 s timeout, one retry, every call logged with tokens and cost. */
+/** The only model gateway. 45 s timeout, one retry, every call logged with tokens and cost. */
 export async function gemini(db: Db, a: { purpose: string; ref?: string; system: string; contents: Content[]; tools?: Tool[]; json?: boolean }, f: typeof fetch = fetch) {
   const key = process.env.GEMINI_API_KEY, model = process.env.GEMINI_MODEL ?? "gemini-flash-latest";
   if (!key) throw new Error("GEMINI_API_KEY is not set");
@@ -23,7 +23,7 @@ export async function gemini(db: Db, a: { purpose: string; ref?: string; system:
   for (let i = 0; i < 2; i++) {
     const t0 = Date.now();
     try {
-      const r = await f(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body, signal: AbortSignal.timeout(20000) });
+      const r = await f(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body, signal: AbortSignal.timeout(45000) });
       if (!r.ok) throw new Error(`Gemini ${r.status}: ${(await r.text()).slice(0, 200)}`);
       const j = await r.json() as { candidates?: { content?: Content }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number } };
       const tin = j.usageMetadata?.promptTokenCount ?? 0, tout = (j.usageMetadata?.candidatesTokenCount ?? 0) + (j.usageMetadata?.thoughtsTokenCount ?? 0), // thinking tokens are billed as output
