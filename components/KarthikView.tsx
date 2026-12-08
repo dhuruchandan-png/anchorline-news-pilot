@@ -5,7 +5,7 @@ import { Card, Chip, Kpi, LineChart, Ring, Seg, Spark, arrow, cls, pct, sgnUsd, 
 import { usePilot, useUi } from "./Shell";
 import { Pipeline, PilotWeek } from "./Pipeline";
 
-const TABS: [string, string][] = [["ov", "Overview"], ["tr", "Trades"], ["nw", "News & decisions"], ["src", "Sources & learning"], ["rules", "Rules & emails"], ["cost", "Costs & health"]];
+const TABS: [string, string, string][] = [["ov", "Overview", "◈"], ["tr", "Trades", "⇄"], ["nw", "News & decisions", "✦"], ["src", "Sources & learning", "◎"], ["rules", "Rules & emails", "⚖"], ["cost", "Costs & health", "♥"]];
 const Empty = ({ children }: { children: React.ReactNode }) => <p className="muted" style={{ padding: 12, margin: 0 }}>{children}</p>;
 const usd2 = (x: number) => `$${x.toFixed(2)}`;
 const C1 = "var(--series-1)", C2 = "var(--series-2)", C3 = "var(--series-3)";
@@ -15,7 +15,7 @@ export function KarthikView() {
   return <section>
     <div className="hdr"><div><h1>Investment head view</h1><p>Every trade, its reason and news, the rules in force, and what the system costs to run.</p></div>
       <div className="row small" style={{ flexWrap: "wrap" }}><Chip kind={p.breaches ? "bad" : "ok"}>{p.breaches ? `${p.breaches} rule check failing` : "All rules held"}</Chip><Chip kind={p.kill.active ? "bad" : "ok"}>{p.kill.active ? `Kill switch tripped: ${p.kill.types.join(", ")}` : "Kill switches armed, none tripped"}</Chip><Chip kind={p.breaches ? "bad" : "ok"}>Auditor: {p.breaches} breaches</Chip></div></div>
-    <div className="tabs" role="tablist">{TABS.map(([k, l]) => <button key={k} data-testid={`tab-${k}`} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+    <div className="tabs" role="tablist">{TABS.map(([k, l, g]) => { const n = k === "tr" ? p.trades.length : k === "nw" ? p.news.length : 0; return <button key={k} data-testid={`tab-${k}`} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><span className="ti" aria-hidden="true">{g}</span>{l}{n > 0 && <span className="tb">{n}</span>}</button>; })}</div>
     {p.phase === "before" && !p.trades.length && <div className="callout" style={{ marginBottom: 14 }}><b>Waiting for the first trade.</b> {p.pace.note} Everything below fills in from real Alpaca paper fills and stored news; nothing here is sample data.</div>}
     {tab === "ov" && <Overview />}{tab === "tr" && <Trades />}{tab === "nw" && <News />}{tab === "src" && <Sources />}{tab === "rules" && <Rules />}{tab === "cost" && <Costs />}
   </section>;
