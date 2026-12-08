@@ -25,8 +25,9 @@ export async function gemini(db: Db, a: { purpose: string; ref?: string; system:
     try {
       const r = await f(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body, signal: AbortSignal.timeout(20000) });
       if (!r.ok) throw new Error(`Gemini ${r.status}: ${(await r.text()).slice(0, 200)}`);
-      const j = await r.json() as { candidates?: { content?: Content }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } };
-      const tin = j.usageMetadata?.promptTokenCount ?? 0, tout = j.usageMetadata?.candidatesTokenCount ?? 0, p = price();
+      const j = await r.json() as { candidates?: { content?: Content }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number } };
+      const tin = j.usageMetadata?.promptTokenCount ?? 0, tout = (j.usageMetadata?.candidatesTokenCount ?? 0) + (j.usageMetadata?.thoughtsTokenCount ?? 0), // thinking tokens are billed as output
+         p = price();
       await db`insert into llm_calls(purpose, model, tokens_in, tokens_out, cost_usd, latency_ms, ok, ref) values (${a.purpose}, ${model}, ${tin}, ${tout}, ${(tin * p.inp + tout * p.out) / 1e6}, ${Date.now() - t0}, true, ${a.ref ?? null})`;
       const parts = j.candidates?.[0]?.content?.parts ?? [];
       return { parts, text: parts.map((x) => x.text ?? "").join(""), calls: parts.filter((x) => x.functionCall).map((x) => x.functionCall!) };
