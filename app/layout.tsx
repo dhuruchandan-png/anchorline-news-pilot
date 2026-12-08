@@ -11,7 +11,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const initial = await getPilot();
   return (
     <html lang="en" suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem('anc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}` }} /></head>
+      <head><script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem('anc-theme');document.documentElement.dataset.theme=t||'dark'}catch(e){}` }} /></head>
       <body><Shell initial={initial}>{children}</Shell></body>
     </html>
   );

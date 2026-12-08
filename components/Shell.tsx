@@ -6,6 +6,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import useSWR from "swr";
 import type { Pilot } from "@/lib/pilot";
 import { TradeDetail } from "./TradeDetail";
+import { useSpotlight } from "./Pipeline";
 
 type Ui = { openTrade: (id: string) => void; modal: (node: ReactNode) => void; goTab: (t: string) => void; tab: string; setTab: (t: string) => void };
 const Ctx = createContext<Ui>(null!);
@@ -36,12 +37,12 @@ function pilotDay(now: Date) {
 export function Shell({ children, initial }: { children: ReactNode; initial: Pilot }) {
   const { data, error } = useSWR<Pilot>("/api/pilot", (u: string) => fetch(u).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }), { fallbackData: initial, refreshInterval: 30000, revalidateOnFocus: true });
   const pilot: Pilot = error && data ? { ...data, delayed: true } : data ?? initial;
-  const path = usePathname(); const now = useClock();
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const path = usePathname(); const now = useClock(); useSpotlight();
+  const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [tradeId, setTradeId] = useState<string | null>(null);
   const [modalNode, setModal] = useState<ReactNode>(null);
   const [tab, setTabState] = useState("ov");
-  useEffect(() => { setTheme((document.documentElement.dataset.theme as "light" | "dark") || "light"); const q = new URLSearchParams(location.search).get("tab"); if (q) setTabState(q); }, []);
+  useEffect(() => { setTheme((document.documentElement.dataset.theme as "light" | "dark") || "dark"); const q = new URLSearchParams(location.search).get("tab"); if (q) setTabState(q); }, []);
   const setTab = useCallback((t: string) => { setTabState(t); history.replaceState(null, "", t === "ov" ? location.pathname : `?tab=${t}`); }, []);
   const toggle = () => { const n = theme === "dark" ? "light" : "dark"; setTheme(n); document.documentElement.dataset.theme = n; try { localStorage.setItem("anc-theme", n); } catch (e) { console.warn("theme not saved", e); } };
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setTradeId(null); setModal(null); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);

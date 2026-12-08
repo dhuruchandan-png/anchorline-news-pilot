@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { derive, srcNameOf } from "@/lib/pilot";
 import { Card, Chip, Kpi, LineChart, Ring, Seg, Spark, arrow, cls, pct, sgnUsd, usd, type Marker } from "./ui";
 import { usePilot, useUi } from "./Shell";
+import { Pipeline, PilotWeek } from "./Pipeline";
 
 const TABS: [string, string][] = [["ov", "Overview"], ["tr", "Trades"], ["nw", "News & decisions"], ["src", "Sources & learning"], ["rules", "Rules & emails"], ["cost", "Costs & health"]];
 const Empty = ({ children }: { children: React.ReactNode }) => <p className="muted" style={{ padding: 12, margin: 0 }}>{children}</p>;
@@ -35,6 +36,7 @@ function Overview() {
   });
   const expo = [...openT].map((t) => ({ t, w: (t.cur * t.qty) / EQUITY * 100 })).sort((a, b) => b.w - a.w);
   return <>
+    <Pipeline />
     <div className="grid g4">
       <Kpi lab="Portfolio value" val={usd(EQUITY)} note={<><span className={cls(EQUITY - START)}>{arrow(ret)} {sgnUsd(EQUITY - START)} ({pct(ret, 2)})</span> since $100,000</>} />
       <Kpi lab="vs S&P 500 (SPY)" val={<span className={cls(ret - spyRet)}>{pct(ret - spyRet, 2)}</span>} note={`Portfolio ${pct(ret, 2)} · SPY ${pct(spyRet, 2)}`} />
@@ -55,6 +57,7 @@ function Overview() {
         <div className="row"><Ring done={closed.length} goal={20} /><div className="small"><b className={p.pace.state === "behind" ? "down" : "up"}>{p.pace.state === "notstarted" ? "Not started" : p.pace.state === "behind" ? "Behind pace" : "On pace"}</b><br />{openT.length} open positions will close by Fri → <b>{p.pace.expected}</b> expected.<br /><span className="muted">{p.pace.note}</span></div></div>
         <div className="sect"><h4>Today&apos;s news funnel</h4>{funnel.length ? funnel.map(([l, v]) => <div className="funnel" key={l}><span>{l}</span><div className="bar" title={String(v)}><div style={{ width: `${Math.max(1.5, (v / Math.max(1, funnel[0][1])) * 100)}%` }} /></div><span className="num" style={{ textAlign: "right" }}>{v}</span></div>) : <Empty>No news processed yet.</Empty>}</div></Card>
     </div>
+    <div style={{ marginTop: 14 }}><PilotWeek p={p} /></div>
     <div className="grid g2" style={{ marginTop: 14 }}>
       <Card><h3>Open positions vs the cap</h3><p className="sub">Share of portfolio · dashed line = current cap ({CAP}%) · auditor trims anything above it</p>
         {!expo.length && <Empty>No open positions.</Empty>}{expo.map(({ t, w }) => <div className="expo" key={t.id} style={{ cursor: "pointer" }} onClick={() => openTrade(t.id)}><b>{t.ticker}</b><div className="bar"><div className="f" style={{ width: `${(w / 12) * 100}%` }} /><div className="cap" style={{ left: `${(CAP / 12) * 100}%` }} /></div><span className="num" style={{ textAlign: "right" }}>{w.toFixed(1)}%</span></div>)}
