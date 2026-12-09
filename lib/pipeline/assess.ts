@@ -53,6 +53,7 @@ async function deepRead(db: Db, i: Item) {
 /** Reads recent unassessed items. Every item ends with exactly one verdict code, so "why no trade" is complete. Fails closed on any AI error. */
 export async function assessPending(db: Db, now = new Date(), limit = 30) {
   const { c } = await loadConditions(db), held = new Set((await db`select symbol from trades where status in ('open','pending') and mode='live'`).map((r) => String(r.symbol)));
+  await db`delete from news_assessments where verdict_code = 'AI_UNAVAILABLE' and created_at > now() - interval '6 hours'`; // a transient AI failure is retried for 6 hours; the item is then read again and gets exactly one verdict
   const items = (await db`select i.id, i.headline, i.summary, i.body_text, i.symbols, i.published_at, i.source_key, i.link_ok from news_items i where i.mode='live' and i.published_at > now() - interval '72 hours' and not exists (select 1 from news_assessments a where a.news_id = i.id) order by i.published_at desc limit ${limit}`) as unknown as Item[];
   const tally: Record<string, number> = {}, put = async (i: Item, code: string, extra: Record<string, unknown> = {}) => {
     tally[code] = (tally[code] ?? 0) + 1;
@@ -85,7 +86,7 @@ export async function assessPending(db: Db, now = new Date(), limit = 30) {
       const { out, raw, toolCalls } = await deepRead(db, i), text = `${i.headline}\n${i.body_text || i.summary}`;
       const v = guard({ out, text, symbols: i.symbols, validTickers: valid, linkOk: i.link_ok === true, toolCalls, minMateriality: 3 });
       if (v.code !== "PASSED_GUARDS") { await put(i, v.code, { stage: "deep", ticker: out.ticker, raw, guarded: out, notes: v.notes, toolCalls }); continue; }
-      if (out.direction === "bearish") { await put(i, held.has(out.ticker) ? "NEWS_EXIT" : "BEARISH_NO_POSITION", { stage: "deep", ticker: out.ticker, raw, guarded: { ...out, evidence_quotes: v.quotes }, toolCalls }); continue; }
+      if (out.direction === "bearish") { await put(i, held.has(out.ticker) ? "NEWS_EXIT" : "BEARISH_NO_POSITION", { stage: "deep", ticker: out.ticker, raw, guarded: { ...out, evidence_quotes: v.quotes, key_numbers: v.numbers }, toolCalls }); continue; }
       if (out.direction !== "bullish") { await put(i, "NO_SPECIFIC_EVENT", { stage: "deep", ticker: out.ticker, raw, toolCalls }); continue; }
       const tr = trust(i.source_key), hrs = (close.getTime() - new Date(i.published_at).getTime()) / 36e5, fr = freshness(hrs);
       const sc = +score({ materiality: out.materiality, confidence: out.confidence, trust: tr, freshness: fr }).toFixed(3);
@@ -96,7 +97,7 @@ export async function assessPending(db: Db, now = new Date(), limit = 30) {
       }
       const components = { materiality: out.materiality, confidence: out.confidence, trust: tr, freshness: fr, hours_before_close: +hrs.toFixed(1), ...(corro.length ? { corroborating_news_ids: corro } : {}) };
       // PASSED_GUARDS rows are picked up by the entry planner, which applies pace, muted-source, gap, universe and risk rules.
-      await put(i, isMuted(tr) && !corro.length ? "SOURCE_MUTED" : "PASSED_GUARDS", { stage: "deep", ticker: out.ticker, raw, guarded: { ...out, evidence_quotes: v.quotes }, score: sc, components, toolCalls, notes: v.notes });
+      await put(i, isMuted(tr) && !corro.length ? "SOURCE_MUTED" : "PASSED_GUARDS", { stage: "deep", ticker: out.ticker, raw, guarded: { ...out, evidence_quotes: v.quotes, key_numbers: v.numbers }, score: sc, components, toolCalls, notes: v.notes });
     } catch (e) { console.error("deep read failed", i.id, e); await put(i, "AI_UNAVAILABLE", { stage: "deep" }); }
   }
   return { items: items.length, verdicts: tally, ...(errors.length ? { errors } : {}) };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guard, type DeepOut } from "../lib/ai/guards";
+import { Deep, guard, type DeepOut } from "../lib/ai/guards";
 
 const text = "Acme Corp (NASDAQ: ACME) reported EPS of $1.42, above the $1.30 consensus.";
 const base: DeepOut = { ticker: "ACME", company_name: "Acme", sector: null, is_specific_event: true, event_type: "earnings_beat", direction: "bullish", materiality: 4, confidence: 0.8, is_rumor_or_unconfirmed: false, is_rehash_of_older_news: false, evidence_quotes: ["EPS of $1.42"], key_numbers: [{ label: "EPS", value: 1.42, quote: "EPS of $1.42" }], sufficient: true, one_line_summary: "beat" };
@@ -11,7 +11,11 @@ describe("guards", () => {
   it("drops a ticker that is not in the item", () => expect(run({ ticker: "MSFT" }, { validTickers: new Set(["MSFT"]) })).toBe("TICKER_UNVERIFIED"));
   it("flags rumours, rehashes and non-events", () => { expect(run({ is_rumor_or_unconfirmed: true })).toBe("RUMOUR_UNCONFIRMED"); expect(run({ is_rehash_of_older_news: true })).toBe("STALE_REHASH"); expect(run({ is_specific_event: false })).toBe("NO_SPECIFIC_EVENT"); });
   it("needs a quote that is really in the text", () => { expect(run({ evidence_quotes: ["EPS of $9.99"] })).toBe("EVIDENCE_NOT_FOUND"); expect(run({ evidence_quotes: [] })).toBe("EVIDENCE_NOT_FOUND"); });
-  it("rejects a number its quote does not contain", () => expect(run({ key_numbers: [{ label: "EPS", value: 2.5, quote: "EPS of $1.42" }] })).toBe("EVIDENCE_NOT_FOUND"));
+  it("drops a number its quote does not contain but keeps the item on its evidence quotes", () => expect(run({ key_numbers: [{ label: "EPS", value: 2.5, quote: "EPS of $1.42" }] })).toBe("PASSED_GUARDS"));
+  it("parses a model number written as text and survives an unparseable one", () => {
+    const r = Deep.parse({ ...base, key_numbers: [{ label: "Revenue", value: "$1.2 million", quote: "revenue of $1.2 million" }, { label: "Odd", value: "n/a", quote: "x" }] });
+    expect(r.key_numbers[0].value).toBe(1.2); expect(Number.isNaN(r.key_numbers[1].value)).toBe(true);
+  });
   it("insufficient at the tool cap is its own verdict", () => expect(run({ sufficient: false }, { toolCalls: 3 })).toBe("INSUFFICIENT_AT_CAP"));
   it("a broken link cannot be the cited source", () => expect(run({}, { linkOk: false })).toBe("LINK_BROKEN"));
   it("low materiality stops here", () => expect(run({ materiality: 2 })).toBe("LOW_MATERIALITY"));
