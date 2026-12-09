@@ -8,7 +8,7 @@ import { audit } from "./pipeline/auditor";
 import { assessPending } from "./pipeline/assess";
 import { PILOT } from "./pipeline/common";
 import { planEntries } from "./pipeline/entries";
-import { manageExits, snapshot, syncOrders } from "./pipeline/monitor";
+import { checkKills, manageExits, snapshot, syncOrders } from "./pipeline/monitor";
 import { dueJobs } from "./schedule";
 
 type Db = ReturnType<typeof sql>;
@@ -28,7 +28,7 @@ export const HANDLERS: Record<string, Handler> = {
   "premarket-plan": scan(false),
   "intraday-scan": scan(true),
   "open-entries": scan(true),
-  "exit-monitor": async (db) => needs("alpaca") ?? { sync: await syncOrders(db), exits: await manageExits(db), snap: await snapshot(db) },
+  "exit-monitor": async (db) => { const n = needs("alpaca"); if (n) return n; const sync = await syncOrders(db), exits = await manageExits(db), snap = await snapshot(db); return { sync, exits, snap, kill: await checkKills(db, snap.equity) }; },
   flatten: async (db) => needs("alpaca") ?? { exits: await manageExits(db, new Date(), { flatten: true }), sync: await syncOrders(db) },
   auditor: async (db) => needs("alpaca") ?? audit(db),
   "eod-snapshot": async (db) => needs("alpaca") ?? { sync: await syncOrders(db), snap: await snapshot(db) },

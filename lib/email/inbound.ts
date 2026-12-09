@@ -46,6 +46,7 @@ export async function handleEmail(db: Db, m: { messageId: string; from: string; 
       const diff: Record<string, { from: unknown; to: unknown }> = {}; for (const k of Object.keys(res.values)) if (res.values[k] !== flat[k]) diff[k] = { from: flat[k], to: res.values[k] };
       await db`insert into conditions(version, "values", diff, effective_from, source_email_id, applied_by, note) values (${version + 1}, ${JSON.stringify({ ...c, ...res.values })}::jsonb, ${JSON.stringify(diff)}::jsonb, now(), ${id}, ${status}, ${res.applied.join("; ").slice(0, 200)})`;
     }
+    if (status === "verified" && res.applied.some((a) => a.startsWith("trading_paused → false"))) await db`update kill_events set cleared_at = now() where cleared_at is null and type = 'equity_floor'`;
     await upd("condition_change", res.applied.length ? `applied: ${res.applied.join("; ")}` : `nothing applied`);
     await reply([res.applied.length ? `Applied (rules v${version + 1}): ${res.applied.join("; ")}.` : "Nothing was applied.", ...(res.held.length ? [`Held: ${res.held.join("; ")}.`] : []), ...(res.refused.length ? [`Not supported: ${res.refused.join("; ")}.`] : [])].join("\n")); return "applied";
   }

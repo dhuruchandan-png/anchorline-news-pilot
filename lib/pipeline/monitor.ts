@@ -2,6 +2,9 @@ import { alpaca, type AlpacaOrder } from "../alpaca/client";
 import { trust, update } from "../engine/learning";
 import { addTradingDays, etAt, etDate } from "../time";
 import { PILOT, loadConditions, type Db } from "./common";
+import { evaluateKill, type KillType } from "../engine/kill";
+import { CONSTITUTION } from "../constitution";
+import { sendMail } from "../email/send";
 
 /** Pure: money and excess-vs-SPY for a closed trade. Learning keys off excess, not raw P&L. */
 export function closeMath(a: { entry: number; exit: number; qty: number; spyEntry: number | null; spyExit: number | null }) {
@@ -87,4 +90,20 @@ export async function snapshot(db: Db) {
   await db`insert into equity_snapshots(ts, equity, cash, long_value, spy_price, mode) values (${ts}, ${acct.equity}, ${acct.cash}, ${acct.long_market_value}, ${spyPx}, 'live') on conflict (ts) do update set equity=excluded.equity, cash=excluded.cash, long_value=excluded.long_value, spy_price=excluded.spy_price`;
   for (const p of pos) await db`update trades set last_price=${p.current_price}, last_price_at=now() where symbol=${p.symbol} and mode='live' and status='open'`;
   return { equity: Number(acct.equity), positions: pos.length };
+}
+
+/** Kill switches (spec 12.1). Each event is stored, shown as a red banner, and mailed to Karthik; the equity floor also closes everything. */
+export async function checkKills(db: Db, equity: number) {
+  const { c } = await loadConditions(db);
+  const prev = await db`select equity from equity_snapshots where ts < (date_trunc('day', now() at time zone 'America/New_York') at time zone 'America/New_York') order by ts desc limit 1`;
+  const orders = await db`select status from orders order by coalesce(submitted_at, updated_at) desc limit 3`;
+  const active = (await db`select type from kill_events where cleared_at is null`).map((r) => String(r.type)) as KillType[];
+  const d = evaluateKill({ equity, prevClose: prev.length ? Number(prev[0].equity) : 100000, dayLossHaltPct: c.risk.day_loss_halt_pct, closeAllEquity: c.risk.pilot_close_all_equity, lastOrderStatuses: orders.map((o) => String(o.status)), active });
+  for (const k of d.clear) await db`update kill_events set cleared_at = now() where cleared_at is null and type = ${k}`;
+  for (const r of d.raise) {
+    await db`insert into kill_events(type, detail) values (${r.type}, ${JSON.stringify({ reason: r.detail })}::jsonb)`;
+    if (r.closeAll && process.env.RUN_MODE === "live") await manageExits(db, new Date(), { flatten: true });
+    await sendMail(db, { kind: "kill_alert", to: CONSTITUTION.reportAlwaysTo, subject: `Kill switch: ${r.type}`, text: `${r.detail}.\n${r.closeAll ? "All positions are being closed and entries are halted for the pilot. Reply 'resume' from the authorised address to restart.\n" : "New entries are halted.\n"}Dashboard: ${process.env.NEXT_PUBLIC_APP_URL ?? "https://anchorline-news-pilot-project-81d9.vercel.app"}/karthik` });
+  }
+  return { raised: d.raise.map((r) => r.type), cleared: d.clear };
 }
