@@ -20,3 +20,9 @@ describe("guards", () => {
   it("a broken link cannot be the cited source", () => expect(run({}, { linkOk: false })).toBe("LINK_BROKEN"));
   it("low materiality stops here", () => expect(run({ materiality: 2 })).toBe("LOW_MATERIALITY"));
 });
+
+import { TriageItem } from "../lib/pipeline/assess";
+describe("triage output tolerance", () => {
+  it("a null direction is neutral, not a crash", () => expect(TriageItem.parse({ id: 1, relevant: true, tickers: null, event_type: null, direction: null, materiality_guess: "3" })).toMatchObject({ id: "1", tickers: [], direction: "neutral", materiality_guess: 3 }));
+  it("one malformed item does not invalidate its neighbours", () => expect([{ id: "a", relevant: "maybe" }, { id: "b", relevant: true, direction: "bullish", materiality_guess: 4 }].map((x) => TriageItem.safeParse(x).success)).toEqual([false, true]));
+});

@@ -7,8 +7,8 @@ import { atrPct } from "../engine/exits";
 import { freshness, isMuted, pickCorroborators, score } from "../engine/score";
 import { lastClose, loadConditions, validTickers, type Db } from "./common";
 
-const Dir = z.string().transform((d) => (d === "bullish" || d === "bearish" ? d : "neutral") as "bullish" | "bearish" | "neutral"); // anything else (mixed, unclear) is treated as no direction
-const Triage = z.array(z.object({ id: z.coerce.string(), relevant: z.boolean(), tickers: z.array(z.string()).nullish().transform((t) => t ?? []), event_type: z.string().nullish().transform((t) => t ?? "other"), direction: Dir, materiality_guess: z.coerce.number() }));
+const Dir = z.string().nullish().transform((d) => (d === "bullish" || d === "bearish" ? d : "neutral") as "bullish" | "bearish" | "neutral"); // anything else (mixed, unclear) is treated as no direction
+export const TriageItem = (z.object({ id: z.coerce.string(), relevant: z.boolean(), tickers: z.array(z.string()).nullish().transform((t) => t ?? []), event_type: z.string().nullish().transform((t) => t ?? "other"), direction: Dir, materiality_guess: z.coerce.number() }));
 type Item = { id: string; headline: string; summary: string; body_text: string; symbols: string[]; published_at: string; source_key: string; link_ok: boolean | null };
 const wrap = (i: Item) => `<news_item id="${i.id}">\n${i.headline}\n${i.body_text || i.summary}\n</news_item>`;
 
@@ -63,12 +63,13 @@ export async function assessPending(db: Db, now = new Date(), limit = 30) {
   const valid = await validTickers(c.universe.allowed_exchanges);
   const trustRows = await db`select source_key, trust from sources`, trust = (k: string) => c.sources.trust_overrides[k] ?? Number(trustRows.find((r) => r.source_key === k)?.trust ?? 0.5);
   const close = lastClose(now);
-  const errors: string[] = [], deepQueue: Item[] = [], tri = new Map<string, z.infer<typeof Triage>[number]>();
+  const errors: string[] = [], deepQueue: Item[] = [], tri = new Map<string, z.infer<typeof TriageItem>>();
   for (let n = 0; n < items.length; n += 10) {
     const batch = items.slice(n, n + 10);
     try {
       const r = await gemini(db, { purpose: "triage", system: PROMPTS.triage.system, contents: [{ role: "user", parts: [{ text: batch.map((i) => wrap({ ...i, body_text: "", summary: i.summary.slice(0, 400) })).join("\n") }] }], json: true });
-      for (const t of Triage.parse(parseJson(r.text))) tri.set(t.id, t);
+      const arr = parseJson(r.text); if (!Array.isArray(arr)) throw new Error("triage answer is not a list");
+      for (const x of arr) { const t = TriageItem.safeParse(x); if (t.success) tri.set(t.data.id, t.data); else console.warn("triage: one item skipped, it stays unassessed for retry", JSON.stringify(t.error.issues).slice(0, 160)); }
     } catch (e) { console.error("triage failed, items left unassessed for retry", e); tally.AI_UNAVAILABLE = (tally.AI_UNAVAILABLE ?? 0) + batch.length; errors.push(String(e).slice(0, 300)); if (e instanceof BudgetHit) break; }
   }
   for (const i of items) {
