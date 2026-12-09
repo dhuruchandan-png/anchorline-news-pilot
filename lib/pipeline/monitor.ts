@@ -59,7 +59,7 @@ async function learn(db: Db, t: { id: string; primary_source_key: string }, exce
 }
 
 /** Exits that code owns: hold limit reached, pilot-end flatten, lost exit legs. Never waits for a model. */
-export async function manageExits(db: Db, now = new Date(), opts: { flatten?: boolean } = {}) {
+export async function manageExits(db: Db, now = new Date(), opts: { flatten?: boolean; only?: string } = {}) {
   const a = alpaca();
   const open = await db`select * from trades where mode='live' and status='open'`;
   if (!open.length) return { open: 0 };
@@ -68,10 +68,11 @@ export async function manageExits(db: Db, now = new Date(), opts: { flatten?: bo
   for (const t of open) {
     const sym = String(t.symbol), qty = Number(t.qty), mine = liveOrders.filter((o) => o.symbol === sym && o.side === "sell");
     if (!pos.has(sym)) continue; // closed at Alpaca; syncOrders books it
-    const due = (t.exit_due_at && new Date(t.exit_due_at) <= now) || opts.flatten;
+    if (opts.only && sym !== opts.only) continue;
+    const due = (t.exit_due_at && new Date(t.exit_due_at) <= now) || opts.flatten || !!opts.only;
     if (due) {
       for (const o of mine) await a.cancel(o.id).catch((e) => console.warn("cancel failed", o.id, String(e)));
-      await a.sellMarket({ symbol: sym, qty, clientId: `${t.id}-${opts.flatten ? "F" : "X"}` }); sold++;
+      await a.sellMarket({ symbol: sym, qty, clientId: `${t.id}-${opts.flatten || opts.only ? "F" : "X"}` }); sold++;
     } else if (!mine.length) {
       await a.oco({ symbol: sym, qty, stop: Number(t.stop_price), target: Number(t.target_price), clientId: `${t.id}-OCO` }).then(() => replaced++).catch((e) => console.error("oco re-place failed", t.id, String(e)));
     }
