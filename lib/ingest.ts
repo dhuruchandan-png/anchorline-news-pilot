@@ -3,6 +3,7 @@ import { alpaca, type AlpacaNews } from "./alpaca/client";
 import type { sql } from "./db";
 import { linkOk } from "./links";
 import { clean, getText, parseRss, type NewsItem } from "./sources/rss";
+import { fetchSec8K } from "./sources/sec";
 
 type Db = ReturnType<typeof sql>;
 const FEEDS: { provider: string; sourceKey: string; url: string }[] = [
@@ -41,6 +42,14 @@ export async function ingestNews(db: Db, mode = "live") {
   for (const f of FEEDS) {
     try { const items = parseRss(await getText(f.url), f.provider, f.sourceKey); report[f.provider] = { status: "ok", fetched: items.length, ...(await store(db, items, mode)) }; }
     catch (e) { console.error("feed fetch_failed", f.provider, e); report[f.provider] = { status: "fetch_failed", error: String(e) }; }
+  }
+  const ua = process.env.SEC_USER_AGENT;
+  if (!ua) report.sec = { status: "skipped", reason: "SEC_USER_AGENT is not set (SEC requires a contact string)" };
+  else {
+    try {
+      const known = new Set((await db`select provider_id from news_items where provider='sec' and published_at > now() - interval '3 days'`).map((r) => String(r.provider_id)));
+      const items = await fetchSec8K(ua, known); report.sec = { status: "ok", fetched: items.length, ...(await store(db, items, mode)) };
+    } catch (e) { console.error("feed fetch_failed sec", e); report.sec = { status: "fetch_failed", error: String(e) }; }
   }
   if (process.env.ALPACA_KEY_ID && process.env.ALPACA_SECRET_KEY) {
     try {

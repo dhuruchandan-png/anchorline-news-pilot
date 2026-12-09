@@ -1,5 +1,6 @@
 import { boot } from "./boot";
 import { sql } from "./db";
+import { opsAlert } from "./email/ops";
 import { buildAndSendReport } from "./email/reportJob";
 import { pollInbox } from "./email/inbound";
 import { ingestNews } from "./ingest";
@@ -10,6 +11,7 @@ import { PILOT } from "./pipeline/common";
 import { planEntries } from "./pipeline/entries";
 import { checkKills, manageExits, snapshot, syncOrders } from "./pipeline/monitor";
 import { dueJobs } from "./schedule";
+import { etDate, regularSession } from "./time";
 
 type Db = ReturnType<typeof sql>;
 type Handler = (db: Db) => Promise<unknown>;
@@ -37,11 +39,14 @@ export const HANDLERS: Record<string, Handler> = {
   "link-check": async (db) => {
     const rows = await db`select i.id, i.url from news_items i join trades t on t.news_id = i.id where t.mode='live'`; let bad = 0;
     for (const r of rows) { const l = await linkOk(String(r.url)); if (!l.ok) bad++; await db`update news_items set link_ok=${l.ok}, link_status=${l.status}, link_checked_at=now() where id=${r.id}`; }
+    if (bad) await opsAlert(db, "link check", `${bad} of ${rows.length} cited news links did not open. Open the trades with a link note on the dashboard.`);
     return { checked: rows.length, bad };
   },
   /** The one every-minute ping: runs whatever is due now, within a time budget; one failed job never stops the others. */
   tick: async (db) => {
     const t0 = Date.now(), ran: Record<string, string> = {};
+    const prev = (await db`select finished_at from job_runs where job='tick' and status in ('ok','error') order by finished_at desc limit 1`)[0], inPilotSession = regularSession(new Date()) && etDate(new Date()) >= PILOT().start && etDate(new Date()) <= PILOT().end;
+    if (prev?.finished_at && inPilotSession && Date.now() - new Date(prev.finished_at as string).getTime() > 10 * 60000) await opsAlert(db, "heartbeat gap", `No tick ran between ${new Date(prev.finished_at as string).toISOString()} and now during a trading session. Check the cron-job.org pinger.`);
     for (const d of dueJobs(new Date(), PILOT())) {
       if (Date.now() - t0 > 40000) { ran[d.job] = "deferred: time budget"; continue; }
       ran[d.job] = (await runJob(d.job, d.slot)).status;
@@ -66,6 +71,7 @@ export async function runJob(name: string, slot: string) {
   } catch (e) {
     console.error("job failed", name, slot, e);
     await db`update job_runs set status='error', finished_at=now(), error=${String(e).slice(0, 500)} where id=${id}`;
+    await opsAlert(db, `job failed: ${name}`, String(e).slice(0, 800)).catch((x) => console.error("ops alert failed", x));
     return { job: name, slot, status: "error", error: String(e) };
   }
 }

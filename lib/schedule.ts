@@ -13,7 +13,7 @@ export function dueJobs(now: Date, p: { start: string; end: string }): { job: st
   const open = regularSession(now) && inPilot;
   if (open) add("exit-monitor", String(min));
   if (inPilot && min % 5 === 1) add(open ? "intraday-scan" : "premarket-plan", String(min));
-  if (istHM >= "19:30" && istHM < "20:30") add("evening-report", day);
+  if (inPilot && istHM >= "19:30" && istHM < "20:30") add("evening-report", day);
   if (day === p.end && et >= 15 * 60 + 45 && et < 16 * 60) add("flatten", day);
   if (inPilot && etDow(now) <= 5 && et >= 16 * 60 + 5 && et < 16 * 60 + 30) add("eod-snapshot", day);
   if (istDow === 6 && istHM >= "03:00" && istHM < "04:00") add("final-report", day);

@@ -2,6 +2,7 @@ import { alpaca } from "../alpaca/client";
 import { gemini, BudgetHit } from "../ai/gemini";
 import { PROMPTS } from "../ai/prompts";
 import { numbersOk } from "../engine/numbers";
+import { stopTarget } from "../engine/exits";
 import { checkEntry } from "../engine/risk";
 import { behindPace, threshold } from "../engine/score";
 import { sizeEntry } from "../engine/size";
@@ -10,8 +11,6 @@ import { PILOT, loadConditions, type Db } from "./common";
 import { priceContext } from "./assess";
 
 const CHECK_VERDICT: Record<string, string> = { not_paused_no_kill: "TRADING_PAUSED", entry_window: "OUTSIDE_ENTRY_WINDOW", entry_weight: "CAP_EXCEEDED", symbol_cap: "CAP_EXCEEDED", cash_floor: "CASH_FLOOR", max_open: "MAX_OPEN_POSITIONS", max_per_day: "DAILY_LIMIT", universe: "ILLIQUID", evidence: "EVIDENCE_NOT_FOUND", not_dry: "TRADING_PAUSED" };
-// shortcut: fixed 5% stop / 10% target inside the 3-8% / 5-15% bands; upgrade to ATR-based once bars are cached per symbol.
-const STOP_PCT = 5, TARGET_PCT = 10;
 
 /** Entry sessions left from `now` through `end` (the final day counts half). */
 export function remainingSessions(now: Date, end: string) {
@@ -65,15 +64,16 @@ export async function planEntries(db: Db, now = new Date(), dry = process.env.RU
     const limit = +(px.last * 1.003).toFixed(2), entryMax = c.max_position_pct - c.entry_buffer_pct;
     const sz = sizeEntry({ score: sc, behind, equity, limitPrice: limit, entryMaxPct: entryMax, gapPct: px.gapPct });
     if (!sz.qty) { await set(k.id, sz.reason === "SIZE_TOO_SMALL" ? "SIZE_TOO_SMALL" : "BELOW_THRESHOLD"); continue; }
-    const stop = +(limit * (1 - STOP_PCT / 100)).toFixed(2), target = +(limit * (1 + TARGET_PCT / 100)).toFixed(2);
+    const { stopPct, targetPct } = stopTarget(px.atrPct, c.risk), stop = +(limit * (1 - stopPct / 100)).toFixed(2), target = +(limit * (1 + targetPct / 100)).toFixed(2);
+    const corro = (k.score_components as { corroborating_news_ids?: string[] }).corroborating_news_ids ?? [];
     const reason = await writeReason(db, { symbol: sym, company: g.company_name, qty: sz.qty, px: limit, weightPct: (sz.qty * limit / equity) * 100, event: String(k.headline), source: String(k.source_key), quote: g.evidence_quotes[0], materiality: g.materiality, gapPct: px.gapPct, stop, target, holdDays: c.max_hold_trading_days });
     const risk = checkEntry({ plan: { symbol: sym, qty: sz.qty, limitPrice: limit, avgDollarVolume: px.avgDollarVolume, linkOk: k.link_ok === true, quotes: g.evidence_quotes.length, reasonOk: reason.text.length > 0 }, account: { equity, cash }, positions, openBuyNotional: openBuy, newToday: newToday + placed, c, killActive, inEntryWindow: inEntryWindow(now, c.timing, end), dry });
     const failed = risk.checks.find((x) => !x.ok);
     if (failed) { await set(k.id, failed.name === "not_paused_no_kill" && killActive ? "KILL_SWITCH" : failed.name === "universe" && px.last < c.universe.min_price ? "PRICE_TOO_LOW" : CHECK_VERDICT[failed.name] ?? "CAP_EXCEEDED"); continue; }
     const id = `ANC-${today.replace(/-/g, "")}-${sym}`;
     const o = await a.bracket({ symbol: sym, qty: sz.qty, limit, stop, target, clientId: `${id}-E` });
-    await db`insert into trades(id, mode, symbol, company, side, status, news_id, primary_source_key, event_type, score, score_components, conditions_version, weight_target_pct, qty, entry_limit, entry_client_order_id, stop_price, target_price, reason_text, reason_source, risk_checks)
-      values (${id}, 'live', ${sym}, ${g.company_name}, 'buy', 'pending', ${k.news_id}, ${k.source_key}, ${g.event_type ?? null}, ${sc}, ${JSON.stringify({ ...(k.score_components as object), gap_pct: px.gapPct })}::jsonb, ${version}, ${(sz.qty * limit / equity) * 100}, ${sz.qty}, ${limit}, ${`${id}-E`}, ${stop}, ${target}, ${reason.text}, ${reason.source}, ${JSON.stringify(risk.checks)}::jsonb)`;
+    await db`insert into trades(id, mode, symbol, company, side, status, news_id, corroborating_news_ids, primary_source_key, event_type, score, score_components, conditions_version, weight_target_pct, qty, entry_limit, entry_client_order_id, stop_price, target_price, reason_text, reason_source, risk_checks)
+      values (${id}, 'live', ${sym}, ${g.company_name}, 'buy', 'pending', ${k.news_id}, ${corro}::uuid[], ${k.source_key}, ${g.event_type ?? null}, ${sc}, ${JSON.stringify({ ...(k.score_components as object), gap_pct: px.gapPct, atr_pct: px.atrPct, stop_pct: stopPct, target_pct: targetPct })}::jsonb, ${version}, ${(sz.qty * limit / equity) * 100}, ${sz.qty}, ${limit}, ${`${id}-E`}, ${stop}, ${target}, ${reason.text}, ${reason.source}, ${JSON.stringify(risk.checks)}::jsonb)`;
     await db`insert into orders(alpaca_order_id, client_order_id, trade_id, kind, side, qty, type, limit_price, status, submitted_at, raw) values (${o.id}, ${`${id}-E`}, ${id}, 'entry', 'buy', ${sz.qty}, 'limit', ${limit}, ${o.status}, now(), ${JSON.stringify(o)}::jsonb)`;
     await set(k.id, "TRADED"); placed++; openBuy += sz.qty * limit; positions.push({ symbol: sym, marketValue: sz.qty * limit });
   }

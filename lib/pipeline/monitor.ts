@@ -45,20 +45,23 @@ export async function syncOrders(db: Db) {
       const code = exitReason(o.client_order_id, o), px = Number(o.filled_avg_price), e = Number(t.entry_avg_price);
       const m2 = closeMath({ entry: e, exit: px, qty: Number(t.qty), spyEntry: await spyNear(db, t.entry_filled_at), spyExit: await spyNear(db, o.filled_at!) });
       await db`update trades set status='closed', exit_filled_at=${o.filled_at}, exit_avg_price=${px}, exit_reason_code=${code}, exit_reason_text=${REASON_TEXT[code]}, pnl_usd=${m2.pnl}, return_pct=${m2.ret}, spy_return_pct=${m2.spy}, excess_pct=${m2.excess}, updated_at=now() where id=${tradeId}`;
-      await learn(db, t as unknown as { id: string; primary_source_key: string }, m2.excess); closed++;
+      await learn(db, t as unknown as { id: string; primary_source_key: string; corroborating_news_ids: string[] | null }, m2.excess); closed++;
     }
   }
   return { orders: flat.length, opened, closed, cancelled };
 }
 
-/** Right if the stock beat SPY over the hold, wrong otherwise. Applied the moment the trade closes; each trade counts once. */
-async function learn(db: Db, t: { id: string; primary_source_key: string }, excess: number) {
+/** Right if the stock beat SPY over the hold, wrong otherwise. Applied the moment the trade closes; each trade counts once. The primary source counts 1, each corroborating source 0.5. */
+async function learn(db: Db, t: { id: string; primary_source_key: string; corroborating_news_ids?: string[] | null }, excess: number) {
   const done = await db`select 1 from trust_updates where trade_id = ${t.id} limit 1`; if (done.length) return;
-  const s = (await db`select alpha, beta from sources where source_key = ${t.primary_source_key}`)[0]; if (!s) return;
-  const before = { alpha: Number(s.alpha), beta: Number(s.beta) }, after = update(before, excess, 1), tb = trust(before), ta = trust(after);
-  await db`update sources set alpha=${after.alpha}, beta=${after.beta}, trust=${ta}, right_count=right_count + ${excess > 0 ? 1 : 0}, wrong_count=wrong_count + ${excess > 0 ? 0 : 1}, muted=${ta < 0.35}, updated_at=now() where source_key=${t.primary_source_key}`;
-  await db`insert into trust_updates(source_key, trade_id, outcome, weight, excess_pct, trust_before, trust_after) values (${t.primary_source_key}, ${t.id}, ${excess > 0 ? "right" : "wrong"}, 1, ${excess}, ${tb}, ${ta})`;
-  await db`insert into trust_daily(date, source_key, trust) values (${etDate(new Date())}, ${t.primary_source_key}, ${ta}) on conflict (date, source_key) do update set trust = excluded.trust`;
+  const others = t.corroborating_news_ids?.length ? (await db`select distinct source_key from news_items where id = any(${t.corroborating_news_ids}::uuid[])`).map((r) => String(r.source_key)).filter((k) => k !== t.primary_source_key) : [];
+  for (const [key, w] of [[t.primary_source_key, 1], ...others.map((k) => [k, 0.5] as [string, number])] as [string, number][]) {
+    const s = (await db`select alpha, beta from sources where source_key = ${key}`)[0]; if (!s) continue;
+    const before = { alpha: Number(s.alpha), beta: Number(s.beta) }, after = update(before, excess, w), tb = trust(before), ta = trust(after);
+    await db`update sources set alpha=${after.alpha}, beta=${after.beta}, trust=${ta}, right_count=right_count + ${excess > 0 ? w : 0}, wrong_count=wrong_count + ${excess > 0 ? 0 : w}, muted=${ta < 0.35}, updated_at=now() where source_key=${key}`;
+    await db`insert into trust_updates(source_key, trade_id, outcome, weight, excess_pct, trust_before, trust_after) values (${key}, ${t.id}, ${excess > 0 ? "right" : "wrong"}, ${w}, ${excess}, ${tb}, ${ta})`;
+    await db`insert into trust_daily(date, source_key, trust) values (${etDate(new Date())}, ${key}, ${ta}) on conflict (date, source_key) do update set trust = excluded.trust`;
+  }
 }
 
 /** Exits that code owns: hold limit reached, pilot-end flatten, lost exit legs. Never waits for a model. */

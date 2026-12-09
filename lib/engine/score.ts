@@ -20,3 +20,8 @@ export function behindPace(a: { completed: number; open: number; target: number;
 export function threshold(c: { score_threshold: number; score_floor_when_behind: number }, behind: boolean) {
   return behind ? c.score_floor_when_behind : c.score_threshold;
 }
+
+/** Muted source: a trade needs an item from a different source with trust >= minTrust about the same ticker within 24 h. Returns the ids of those items. */
+export function pickCorroborators(rows: { id: string; source_key: string }[], ownKey: string, trust: (key: string) => number, minTrust: number): string[] {
+  return rows.filter((r) => r.source_key !== ownKey && trust(r.source_key) >= minTrust).map((r) => r.id);
+}

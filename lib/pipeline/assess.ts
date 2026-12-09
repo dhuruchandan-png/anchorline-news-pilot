@@ -3,7 +3,8 @@ import { alpaca } from "../alpaca/client";
 import { BudgetHit, gemini, parseJson, type Content } from "../ai/gemini";
 import { Deep, guard } from "../ai/guards";
 import { PROMPTS } from "../ai/prompts";
-import { freshness, isMuted, score } from "../engine/score";
+import { atrPct } from "../engine/exits";
+import { freshness, isMuted, pickCorroborators, score } from "../engine/score";
 import { lastClose, loadConditions, validTickers, type Db } from "./common";
 
 const Dir = z.string().transform((d) => (d === "bullish" || d === "bearish" ? d : "neutral") as "bullish" | "bearish" | "neutral"); // anything else (mixed, unclear) is treated as no direction
@@ -21,7 +22,7 @@ export async function priceContext(symbol: string) {
   const a = alpaca(), snap = (await a.snapshots([symbol]))[symbol], bars = (await a.bars(symbol, new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10))).bars ?? [];
   const prev = snap?.prevDailyBar?.c, last = snap?.latestTrade?.p ?? snap?.dailyBar?.c, last20 = bars.slice(-20);
   if (!prev || !last) throw new Error(`no price data for ${symbol}`);
-  return { symbol, prevClose: prev, last, gapPct: +(((last / prev) - 1) * 100).toFixed(2), avgDollarVolume: last20.length ? last20.reduce((s, b) => s + b.c * b.v, 0) / last20.length : 0 };
+  return { symbol, prevClose: prev, last, atrPct: atrPct(bars), gapPct: +(((last / prev) - 1) * 100).toFixed(2), avgDollarVolume: last20.length ? last20.reduce((s, b) => s + b.c * b.v, 0) / last20.length : 0 };
 }
 
 async function runTool(db: Db, name: string, args: Record<string, unknown>) {
@@ -88,9 +89,14 @@ export async function assessPending(db: Db, now = new Date(), limit = 30) {
       if (out.direction !== "bullish") { await put(i, "NO_SPECIFIC_EVENT", { stage: "deep", ticker: out.ticker, raw, toolCalls }); continue; }
       const tr = trust(i.source_key), hrs = (close.getTime() - new Date(i.published_at).getTime()) / 36e5, fr = freshness(hrs);
       const sc = +score({ materiality: out.materiality, confidence: out.confidence, trust: tr, freshness: fr }).toFixed(3);
-      const components = { materiality: out.materiality, confidence: out.confidence, trust: tr, freshness: fr, hours_before_close: +hrs.toFixed(1) };
+      let corro: string[] = [];
+      if (isMuted(tr)) { // spec 6.2: a muted source needs a corroborating item from a source with trust >= 0.50 within 24 h
+        const near = await db`select id, source_key from news_items where mode='live' and ${out.ticker} = any(symbols) and source_key <> ${i.source_key} and abs(extract(epoch from (published_at - ${new Date(i.published_at).toISOString()}::timestamptz))) <= 86400 limit 20`;
+        corro = pickCorroborators(near as unknown as { id: string; source_key: string }[], i.source_key, trust, 0.5);
+      }
+      const components = { materiality: out.materiality, confidence: out.confidence, trust: tr, freshness: fr, hours_before_close: +hrs.toFixed(1), ...(corro.length ? { corroborating_news_ids: corro } : {}) };
       // PASSED_GUARDS rows are picked up by the entry planner, which applies pace, muted-source, gap, universe and risk rules.
-      await put(i, isMuted(tr) ? "SOURCE_MUTED" : "PASSED_GUARDS", { stage: "deep", ticker: out.ticker, raw, guarded: { ...out, evidence_quotes: v.quotes }, score: sc, components, toolCalls, notes: v.notes });
+      await put(i, isMuted(tr) && !corro.length ? "SOURCE_MUTED" : "PASSED_GUARDS", { stage: "deep", ticker: out.ticker, raw, guarded: { ...out, evidence_quotes: v.quotes }, score: sc, components, toolCalls, notes: v.notes });
     } catch (e) { console.error("deep read failed", i.id, e); await put(i, "AI_UNAVAILABLE", { stage: "deep" }); }
   }
   return { items: items.length, verdicts: tally, ...(errors.length ? { errors } : {}) };
