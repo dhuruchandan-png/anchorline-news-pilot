@@ -33,7 +33,7 @@ export function Pipeline() {
     <div className="stages">{funnel.map(([l, v], i) => <button key={l} data-testid={`stage-${i}`} className={`stage ${sel === i ? "on" : ""}`} onClick={() => setSel(i)} aria-pressed={sel === i} style={{ ["--w" as string]: `${Math.max(6, (v / top) * 100)}%`, ["--i" as string]: i }}>
       <span className="sn">{i + 1}</span><span className="sv num"><Count n={v} /></span><span className="sl">{l}</span><span className="sbar"><i /></span></button>)}</div>
     <div className="pipe-body">
-      <div className="callout stage-info"><b>{funnel[sel][0]}</b> · {funnel[sel][1].toLocaleString()} today<br /><span className="muted">{STAGE_INFO[sel] ?? ""}</span></div>
+      <div className="callout stage-info"><b>{funnel[sel][0]}</b> · {funnel[sel][1].toLocaleString()} so far<br /><span className="muted">{STAGE_INFO[sel] ?? ""}</span></div>
       <div className="radar">
         <div className="radar-h"><span className="dot live" /> News radar <span className="muted small">newest first · {p.news.length} stored</span></div>
         {!rows.length && <p className="muted small" style={{ margin: 8 }}>No headlines yet for this filter. The feed fills as the news job runs.</p>}

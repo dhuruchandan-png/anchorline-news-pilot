@@ -36,7 +36,7 @@ npm run migrate            # applies migrations/*.sql to Neon
 npm run dev
 npm test                   # unit + property tests
 ```
-Find a trade from an Alpaca `client_order_id`: `/trades/<id>` (a trailing `-E`/`-X`/`-F`/`-OCO` is accepted).
+Find a trade from an Alpaca `client_order_id`: `/trades/<id>` (a trailing `-E`/`-X`/`-F`/`-N`/`-OCO` is accepted).
 
 ## Assumptions
 Entry day counts as trading day 1 (sell by 15:50 ET on day 3); long-only by default; flatten at pilot end (Fri 15:45 ET); family shares equal (1/14, labelled illustrative); learning uses excess return vs SPY; 19:30 IST report; final report Sat 03:00 IST. A link counts as "opens" on 2xx/3xx; an anti-bot status (401/403/429) counts only for a named list of major publishers, and the stored status is shown on the trade.

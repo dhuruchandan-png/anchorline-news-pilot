@@ -41,3 +41,6 @@ export const derive = (p: Pilot) => {
   const closed = p.trades.filter((t) => !t.open), openT = p.trades.filter((t) => t.open);
   return { closed, openT, realised: closed.reduce((a, t) => a + t.pnl, 0), unreal: openT.reduce((a, t) => a + t.pnl, 0), wins: closed.filter((t) => t.excess > 0).length };
 };
+
+/** Alpaca client_order_ids carry a suffix (-E entry, -X time exit, -F flatten, -N news exit, -T1, -OCO); the trade id is what is left. */
+export const tradeIdOf = (clientOrderId: string) => clientOrderId.replace(/-(E|X|F|N|T1|OCO)$/, "");

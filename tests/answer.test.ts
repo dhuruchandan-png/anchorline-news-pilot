@@ -14,3 +14,11 @@ describe("email answer records", () => {
     expect(numbersOk("The portfolio is worth $987,654.32.", facts)).toBe(false);
   });
 });
+
+import { tradeIdOf } from "../lib/pilot";
+describe("order id to trade id", () => {
+  it("strips every suffix the system puts on a client_order_id", () => {
+    for (const s of ["E", "X", "F", "N", "T1", "OCO"]) expect(tradeIdOf(`ANC-20261214-ACME-${s}`)).toBe("ANC-20261214-ACME");
+    expect(tradeIdOf("ANC-20261214-ACME")).toBe("ANC-20261214-ACME");
+  });
+});
