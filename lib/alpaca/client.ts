@@ -5,7 +5,7 @@ export function alpaca(env: Record<string, string | undefined> = process.env, f:
   const base = (env.ALPACA_BASE_URL ?? "https://paper-api.alpaca.markets").replace(/\/+$/, "");
   assertPaper(base);
   if (!env.ALPACA_KEY_ID || !env.ALPACA_SECRET_KEY) throw new Error("Alpaca keys are not set");
-  const data = (env.ALPACA_DATA_URL ?? "https://data.alpaca.markets").replace(/\/+$/, ""), feed = env.ALPACA_DATA_FEED ?? "iex";
+  const data = (env.ALPACA_DATA_URL ?? "https://data.alpaca.markets").replace(/\/+$/, ""), feed = env.ALPACA_DATA_FEED ?? "iex", barsFeed = env.ALPACA_BARS_FEED ?? "sip"; // IEX volume is about 3.6% of the whole market, so liquidity must come from SIP daily bars (history older than 15 min is free)
   const headers = { "APCA-API-KEY-ID": env.ALPACA_KEY_ID, "APCA-API-SECRET-KEY": env.ALPACA_SECRET_KEY, "Content-Type": "application/json" };
   async function call<T>(root: string, path: string, init: RequestInit = {}): Promise<T> {
     const r = await f(root + path, { ...init, headers, signal: AbortSignal.timeout(15000) });
@@ -28,7 +28,8 @@ export function alpaca(env: Record<string, string | undefined> = process.env, f:
     sellMarket: (o: { symbol: string; qty: number; clientId: string }) => call<AlpacaOrder>(base, "/v2/orders", { method: "POST", body: JSON.stringify({ symbol: o.symbol, qty: String(o.qty), side: "sell", type: "market", time_in_force: "day", client_order_id: o.clientId }) }),
     cancel: (id: string) => call<null>(base, `/v2/orders/${id}`, { method: "DELETE" }),
     snapshots: (symbols: string[]) => call<Record<string, { latestTrade?: { p: number }; prevDailyBar?: { c: number }; dailyBar?: { c: number } }>>(data, "/v2/stocks/snapshots" + qs({ symbols: symbols.join(","), feed })),
-    bars: (symbol: string, start: string) => call<{ bars: { c: number; h: number; l: number; v: number }[] | null }>(data, `/v2/stocks/${symbol}/bars` + qs({ timeframe: "1Day", start, limit: 40, feed, adjustment: "split" })),
+    /** Daily bars up to (not including) `end`, default today. SIP so volume is the whole market; an `end` in the past avoids the recent-SIP restriction. */
+    bars: (symbol: string, start: string, end: string = new Date().toISOString().slice(0, 10)) => call<{ bars: { t?: string; o?: number; c: number; h: number; l: number; v: number }[] | null }>(data, `/v2/stocks/${symbol}/bars` + qs({ timeframe: "1Day", start, end, limit: 40, feed: barsFeed, adjustment: "split" })),
     news: (o: { start: string; pageToken?: string }) => call<{ news: AlpacaNews[]; next_page_token: string | null }>(data, "/v1beta1/news" + qs({ start: o.start, limit: 50, sort: "desc", include_content: "true", page_token: o.pageToken })),
   };
 }

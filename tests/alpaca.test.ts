@@ -14,6 +14,12 @@ describe("alpaca client", () => {
     expect(url).toBe("https://paper-api.alpaca.markets/v2/orders");
     expect(b).toMatchObject({ order_class: "bracket", side: "buy", client_order_id: "ANC-20261214-ABC-E", stop_loss: { stop_price: "9.50" }, take_profit: { limit_price: "11.00" } });
   });
+  it("reads liquidity from SIP daily bars that end before today", async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ bars: [] }), { status: 200 }));
+    await alpaca(env, f as unknown as typeof fetch).bars("ABC", "2026-11-01");
+    const url = new URL((f.mock.calls[0] as unknown as [string])[0]);
+    expect(url.searchParams.get("feed")).toBe("sip"); expect(url.searchParams.get("end")).toBe(new Date().toISOString().slice(0, 10));
+  });
   it("turns an error response into an error, not an empty result", async () => {
     const f = vi.fn(async () => new Response("forbidden", { status: 403 }));
     await expect(alpaca(env, f as unknown as typeof fetch).positions()).rejects.toThrow(/403/);
