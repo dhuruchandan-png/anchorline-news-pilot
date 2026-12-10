@@ -16,6 +16,8 @@ Live dashboard (no login): https://anchorline-news-pilot-project-81d9.vercel.app
 
 Without Alpaca keys the jobs record `skipped` with the missing key names (never fake work); without Gemini there are no new entries (exits still run); without Gmail mail is stored as `unsent`; without `SEC_USER_AGENT` the SEC feed is reported as `skipped`.
 
+CI (`.github/workflows/ci.yml`) runs `tsc`, lint and the unit and property tests on every push; none of them needs a key or a database.
+
 ## Not built / known limits
 Golden-set eval and replay scripts. Benzinga is not available through Alpaca news on this account (it returns fiscal.ai). GlobeNewswire and Business Wire answer 403 to an honest client, so they are not used (no User-Agent spoofing). Bracket-leg behaviour, email send/read and the close commands are covered by unit tests only, not yet exercised against live Alpaca or Gmail.
 
