@@ -28,8 +28,8 @@ export function alpaca(env: Record<string, string | undefined> = process.env, f:
     sellMarket: (o: { symbol: string; qty: number; clientId: string }) => call<AlpacaOrder>(base, "/v2/orders", { method: "POST", body: JSON.stringify({ symbol: o.symbol, qty: String(o.qty), side: "sell", type: "market", time_in_force: "day", client_order_id: o.clientId }) }),
     cancel: (id: string) => call<null>(base, `/v2/orders/${id}`, { method: "DELETE" }),
     snapshots: (symbols: string[]) => call<Record<string, { latestTrade?: { p: number }; prevDailyBar?: { c: number }; dailyBar?: { c: number } }>>(data, "/v2/stocks/snapshots" + qs({ symbols: symbols.join(","), feed })),
-    /** Daily bars up to (not including) `end`, default today. SIP so volume is the whole market; an `end` in the past avoids the recent-SIP restriction. */
-    bars: (symbol: string, start: string, end: string = new Date().toISOString().slice(0, 10)) => call<{ bars: { t?: string; o?: number; c: number; h: number; l: number; v: number }[] | null }>(data, `/v2/stocks/${symbol}/bars` + qs({ timeframe: "1Day", start, end, limit: 40, feed: barsFeed, adjustment: "split" })),
+    /** Daily bars through the end of `end` (a date counts as its whole day), default yesterday UTC. SIP so volume is the whole market; an `end` of today is a 403 on the free plan (recent SIP data). */
+    bars: (symbol: string, start: string, end: string = new Date(Date.now() - 864e5).toISOString().slice(0, 10)) => call<{ bars: { t?: string; o?: number; c: number; h: number; l: number; v: number }[] | null }>(data, `/v2/stocks/${symbol}/bars` + qs({ timeframe: "1Day", start, end, limit: 40, feed: barsFeed, adjustment: "split" })),
     news: (o: { start: string; pageToken?: string }) => call<{ news: AlpacaNews[]; next_page_token: string | null }>(data, "/v1beta1/news" + qs({ start: o.start, limit: 50, sort: "desc", include_content: "true", page_token: o.pageToken })),
   };
 }
