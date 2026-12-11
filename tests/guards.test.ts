@@ -26,3 +26,11 @@ describe("triage output tolerance", () => {
   it("a null direction is neutral, not a crash", () => expect(TriageItem.parse({ id: 1, relevant: true, tickers: null, event_type: null, direction: null, materiality_guess: "3" })).toMatchObject({ id: "1", tickers: [], direction: "neutral", materiality_guess: 3 }));
   it("one malformed item does not invalidate its neighbours", () => expect([{ id: "a", relevant: "maybe" }, { id: "b", relevant: true, direction: "bullish", materiality_guess: 4 }].map((x) => TriageItem.safeParse(x).success)).toEqual([false, true]));
 });
+
+describe("a model answer with no ticker", () => {
+  it("parses and ends as TICKER_UNVERIFIED instead of throwing", () => {
+    const d = Deep.parse({ ...base, ticker: null, company_name: null, one_line_summary: null });
+    expect(d.ticker).toBe("");
+    expect(guard({ out: d, text, symbols: ["ACME"], validTickers: new Set(["ACME"]), linkOk: true, toolCalls: 0, minMateriality: 3 }).code).toBe("TICKER_UNVERIFIED");
+  });
+});

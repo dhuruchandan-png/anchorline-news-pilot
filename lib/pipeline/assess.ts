@@ -5,12 +5,12 @@ import { Deep, guard } from "../ai/guards";
 import { PROMPTS } from "../ai/prompts";
 import { atrPct } from "../engine/exits";
 import { freshness, isMuted, pickCorroborators, score } from "../engine/score";
-import { lastClose, loadConditions, validTickers, type Db } from "./common";
+import { lastClose, loadConditions, pool, validTickers, type Db } from "./common";
 
 const Dir = z.string().nullish().transform((d) => (d === "bullish" || d === "bearish" ? d : "neutral") as "bullish" | "bearish" | "neutral"); // anything else (mixed, unclear) is treated as no direction
 export const TriageItem = (z.object({ id: z.coerce.string(), relevant: z.boolean(), tickers: z.array(z.string()).nullish().transform((t) => t ?? []), event_type: z.string().nullish().transform((t) => t ?? "other"), direction: Dir, materiality_guess: z.coerce.number() }));
-type Item = { id: string; headline: string; summary: string; body_text: string; symbols: string[]; published_at: string; source_key: string; link_ok: boolean | null };
-const wrap = (i: Item) => `<news_item id="${i.id}">\n${i.headline}\n${i.body_text || i.summary}\n</news_item>`;
+export type Item = { id: string; headline: string; summary: string; body_text: string; symbols: string[]; published_at: string; source_key: string; link_ok: boolean | null };
+export const wrap = (i: Item) => `<news_item id="${i.id}">\n${i.headline}\n${i.body_text || i.summary}\n</news_item>`;
 
 const TOOLS = [
   { name: "get_related_news", description: "Other stored news items about a symbol in the last hours (max 48), for corroboration and to check whether this is old news.", parameters: { type: "object", properties: { symbol: { type: "string" }, hours: { type: "number" } }, required: ["symbol"] } },
@@ -25,7 +25,7 @@ export async function priceContext(symbol: string) {
   return { symbol, prevClose: prev, last, atrPct: atrPct(bars), gapPct: +(((last / prev) - 1) * 100).toFixed(2), avgDollarVolume: last20.length ? last20.reduce((s, b) => s + b.c * b.v, 0) / last20.length : 0 };
 }
 
-async function runTool(db: Db, name: string, args: Record<string, unknown>) {
+export async function runTool(db: Db, name: string, args: Record<string, unknown>) {
   if (name === "get_price_context") return priceContext(String(args.symbol));
   if (name === "get_related_news") return (await db`select headline, source_key, published_at from news_items where ${String(args.symbol)} = any(symbols) and published_at > now() - make_interval(hours => ${Math.min(48, Number(args.hours ?? 48))}) order by published_at desc limit 8`);
   if (name === "get_article_text") { const { getText, clean } = await import("../sources/rss"); const u = String(args.url); if (/linkedin\.com/i.test(u)) return { error: "blocked domain" }; return { text: clean(await getText(u), 6000) }; }
@@ -33,7 +33,7 @@ async function runTool(db: Db, name: string, args: Record<string, unknown>) {
 }
 
 /** Stage B: one item, at most 3 tool calls, then it must answer. */
-async function deepRead(db: Db, i: Item) {
+export async function deepRead(db: Db, i: Item, run: (name: string, args: Record<string, unknown>) => Promise<unknown> = (n, a) => runTool(db, n, a)) {
   const contents: Content[] = [{ role: "user", parts: [{ text: wrap(i) }] }];
   let toolCalls = 0;
   for (;;) {
@@ -42,7 +42,7 @@ async function deepRead(db: Db, i: Item) {
     if (r.calls.length && withTools) {
       contents.push({ role: "model", parts: r.parts });
       const resp = [];
-      for (const c of r.calls.slice(0, 3 - toolCalls)) { toolCalls++; let out: unknown; try { out = await runTool(db, c.name, c.args); } catch (e) { console.warn("tool failed", c.name, e); out = { error: String(e) }; } resp.push({ functionResponse: { name: c.name, response: { result: out } } }); }
+      for (const c of r.calls.slice(0, 3 - toolCalls)) { toolCalls++; let out: unknown; try { out = await run(c.name, c.args); } catch (e) { console.warn("tool failed", c.name, e); out = { error: String(e) }; } resp.push({ functionResponse: { name: c.name, response: { result: out } } }); }
       contents.push({ role: "user", parts: resp });
       continue;
     }
@@ -64,14 +64,16 @@ export async function assessPending(db: Db, now = new Date(), limit = 30) {
   const trustRows = await db`select source_key, trust from sources`, trust = (k: string) => c.sources.trust_overrides[k] ?? Number(trustRows.find((r) => r.source_key === k)?.trust ?? 0.5);
   const close = lastClose(now);
   const errors: string[] = [], deepQueue: Item[] = [], tri = new Map<string, z.infer<typeof TriageItem>>();
-  for (let n = 0; n < items.length; n += 10) {
-    const batch = items.slice(n, n + 10);
+  const batches: Item[][] = [], t0 = Date.now(); let budgetHit = false;
+  for (let n = 0; n < items.length; n += 10) batches.push(items.slice(n, n + 10));
+  await pool(batches, 4, async (batch) => { // four triage calls at a time: the scan has to read a busy hour of news inside one 60 s function
+    if (budgetHit) return;
     try {
       const r = await gemini(db, { purpose: "triage", system: PROMPTS.triage.system, contents: [{ role: "user", parts: [{ text: batch.map((i) => wrap({ ...i, body_text: "", summary: i.summary.slice(0, 400) })).join("\n") }] }], json: true });
       const arr = parseJson(r.text); if (!Array.isArray(arr)) throw new Error("triage answer is not a list");
       for (const x of arr) { const t = TriageItem.safeParse(x); if (t.success) tri.set(t.data.id, t.data); else console.warn("triage: one item skipped, it stays unassessed for retry", JSON.stringify(t.error.issues).slice(0, 160)); }
-    } catch (e) { console.error("triage failed, items left unassessed for retry", e); tally.AI_UNAVAILABLE = (tally.AI_UNAVAILABLE ?? 0) + batch.length; errors.push(String(e).slice(0, 300)); if (e instanceof BudgetHit) break; }
-  }
+    } catch (e) { console.error("triage failed, items left unassessed for retry", e); tally.AI_UNAVAILABLE = (tally.AI_UNAVAILABLE ?? 0) + batch.length; errors.push(String(e).slice(0, 300)); if (e instanceof BudgetHit) budgetHit = true; }
+  });
   for (const i of items) {
     const t = tri.get(i.id); if (!t) continue;
     if (i.source_key === "macro" || t.event_type === "macro") { await put(i, "MACRO_CONTEXT"); continue; }
@@ -82,13 +84,14 @@ export async function assessPending(db: Db, now = new Date(), limit = 30) {
     if (t.direction === "bearish" && !tickers.some((x) => held.has(x)) && !c.allow_short) { await put(i, "BEARISH_NO_POSITION", { raw: t, ticker: tickers[0] }); continue; }
     deepQueue.push(i);
   }
-  for (const i of deepQueue) {
+  await pool(deepQueue, 3, async (i) => {
+    if (Date.now() - t0 > 35000) return; // out of time: the item stays unassessed and the next scan reads it
     try {
       const { out, raw, toolCalls } = await deepRead(db, i), text = `${i.headline}\n${i.body_text || i.summary}`;
       const v = guard({ out, text, symbols: i.symbols, validTickers: valid, linkOk: i.link_ok === true, toolCalls, minMateriality: 3 });
-      if (v.code !== "PASSED_GUARDS") { await put(i, v.code, { stage: "deep", ticker: out.ticker, raw, guarded: out, notes: v.notes, toolCalls }); continue; }
-      if (out.direction === "bearish") { await put(i, held.has(out.ticker) ? "NEWS_EXIT" : "BEARISH_NO_POSITION", { stage: "deep", ticker: out.ticker, raw, guarded: { ...out, evidence_quotes: v.quotes, key_numbers: v.numbers }, toolCalls }); continue; }
-      if (out.direction !== "bullish") { await put(i, "NO_SPECIFIC_EVENT", { stage: "deep", ticker: out.ticker, raw, toolCalls }); continue; }
+      if (v.code !== "PASSED_GUARDS") { await put(i, v.code, { stage: "deep", ticker: out.ticker, raw, guarded: out, notes: v.notes, toolCalls }); return; }
+      if (out.direction === "bearish") { await put(i, held.has(out.ticker) ? "NEWS_EXIT" : "BEARISH_NO_POSITION", { stage: "deep", ticker: out.ticker, raw, guarded: { ...out, evidence_quotes: v.quotes, key_numbers: v.numbers }, toolCalls }); return; }
+      if (out.direction !== "bullish") { await put(i, "NO_SPECIFIC_EVENT", { stage: "deep", ticker: out.ticker, raw, toolCalls }); return; }
       const tr = trust(i.source_key), hrs = (close.getTime() - new Date(i.published_at).getTime()) / 36e5, fr = freshness(hrs);
       const sc = +score({ materiality: out.materiality, confidence: out.confidence, trust: tr, freshness: fr }).toFixed(3);
       let corro: string[] = [];
@@ -100,6 +103,6 @@ export async function assessPending(db: Db, now = new Date(), limit = 30) {
       // PASSED_GUARDS rows are picked up by the entry planner, which applies pace, muted-source, gap, universe and risk rules.
       await put(i, isMuted(tr) && !corro.length ? "SOURCE_MUTED" : "PASSED_GUARDS", { stage: "deep", ticker: out.ticker, raw, guarded: { ...out, evidence_quotes: v.quotes, key_numbers: v.numbers }, score: sc, components, toolCalls, notes: v.notes });
     } catch (e) { console.error("deep read failed", i.id, e); await put(i, "AI_UNAVAILABLE", { stage: "deep" }); }
-  }
+  });
   return { items: items.length, verdicts: tally, ...(errors.length ? { errors } : {}) };
 }

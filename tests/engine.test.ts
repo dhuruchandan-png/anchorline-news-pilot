@@ -77,3 +77,12 @@ describe("conditions", () => {
   });
   it("refuses a non-paper URL", () => { expect(() => assertPaper("https://api.alpaca.markets")).toThrow(); expect(() => assertPaper("https://paper-api.alpaca.markets/")).not.toThrow(); });
 });
+
+import { pool } from "../lib/pipeline/common";
+describe("pool", () => {
+  it("runs everything, never more than n at once", async () => {
+    let live = 0, peak = 0, done = 0;
+    await pool(Array.from({ length: 25 }, (_, i) => i), 4, async () => { live++; peak = Math.max(peak, live); await new Promise((r) => setTimeout(r, 2)); live--; done++; });
+    expect(done).toBe(25); expect(peak).toBeLessThanOrEqual(4);
+  });
+});

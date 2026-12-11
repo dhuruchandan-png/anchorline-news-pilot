@@ -18,7 +18,7 @@ type Handler = (db: Db) => Promise<unknown>;
 const skipped = (reason: string) => ({ status: "skipped", reason });
 const needs = (k: "alpaca" | "gemini" | "gmail") => { const b = boot(); return b[k] ? null : skipped(`missing keys: ${b.missing.filter((m) => m.toLowerCase().startsWith(k)).join(", ")}`); };
 // Entries need Alpaca (prices, assets, orders) AND Gemini (reading). Without either: no new entries, exits keep running.
-const scan = (entries: boolean): Handler => async (db) => needs("alpaca") ?? needs("gemini") ?? { assess: await assessPending(db, new Date(), 10), ...(entries ? { entries: await planEntries(db) } : {}) };
+const scan = (entries: boolean): Handler => async (db) => needs("alpaca") ?? needs("gemini") ?? { assess: await assessPending(db, new Date(), 40), ...(entries ? { entries: await planEntries(db) } : {}) };
 
 export const HANDLERS: Record<string, Handler> = {
   "news-ingest": async (db) => {

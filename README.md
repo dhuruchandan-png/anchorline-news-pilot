@@ -18,8 +18,10 @@ Without Alpaca keys the jobs record `skipped` with the missing key names (never 
 
 CI (`.github/workflows/ci.yml`) runs `tsc`, lint and the unit and property tests on every push; none of them needs a key or a database.
 
+**Replay (spec 17).** `npm run replay -- --from 2026-12-09 --to 2026-12-09` runs one day of real Alpaca news through the same triage, deep read, guards, score, sizing and risk checks, fills at the next 5-minute bar, no database and no orders (about $1.30 of model calls per busy day). Wed 9 Dec produced 11 entries from 1,851 headlines; nine of them would have failed the old IEX-volume liquidity rule, which is why daily bars now come from SIP. The scan reads 40 headlines per run, four calls at a time, because a busy day brings about 1,850.
+
 ## Not built / known limits
-Golden-set eval and replay scripts. Benzinga is not available through Alpaca news on this account (it returns fiscal.ai). GlobeNewswire and Business Wire answer 403 to an honest client, so they are not used (no User-Agent spoofing). Bracket-leg behaviour, email send/read and the close commands are covered by unit tests only, not yet exercised against live Alpaca or Gmail.
+Golden-set evals (the replay script exists). Benzinga is not available through Alpaca news on this account (it returns fiscal.ai). GlobeNewswire and Business Wire answer 403 to an honest client, so they are not used (no User-Agent spoofing). Bracket-leg behaviour, email send/read and the close commands are covered by unit tests only, not yet exercised against live Alpaca or Gmail.
 
 ## Scheduling
 Vercel rejected a 1-minute cron on this plan, so **one external pinger** calls the tick every minute and `tick` runs whatever is due (email poll 2 min, news 5 min, scan 5 min, exit monitor every minute in session, auditor 10 min, reports 19:30 IST on pilot days and Sat 03:00 IST, flatten Fri 15:45 ET). Every job is idempotent per slot. A gap of more than 10 minutes between ticks during a pilot session sends an ops alert.

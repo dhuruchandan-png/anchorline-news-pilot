@@ -30,7 +30,9 @@ export function alpaca(env: Record<string, string | undefined> = process.env, f:
     snapshots: (symbols: string[]) => call<Record<string, { latestTrade?: { p: number }; prevDailyBar?: { c: number }; dailyBar?: { c: number } }>>(data, "/v2/stocks/snapshots" + qs({ symbols: symbols.join(","), feed })),
     /** Daily bars through the end of `end` (a date counts as its whole day), default yesterday UTC. SIP so volume is the whole market; an `end` of today is a 403 on the free plan (recent SIP data). */
     bars: (symbol: string, start: string, end: string = new Date(Date.now() - 864e5).toISOString().slice(0, 10)) => call<{ bars: { t?: string; o?: number; c: number; h: number; l: number; v: number }[] | null }>(data, `/v2/stocks/${symbol}/bars` + qs({ timeframe: "1Day", start, end, limit: 40, feed: barsFeed, adjustment: "split" })),
-    news: (o: { start: string; pageToken?: string }) => call<{ news: AlpacaNews[]; next_page_token: string | null }>(data, "/v1beta1/news" + qs({ start: o.start, limit: 50, sort: "desc", include_content: "true", page_token: o.pageToken })),
+    /** Bars of any size for a date range (used by the replay); `end` must be at least 15 minutes old on the free plan. */
+    history: (symbol: string, o: { timeframe: string; start: string; end: string; feed?: string }) => call<{ bars: { t: string; o: number; h: number; l: number; c: number; v: number }[] | null }>(data, `/v2/stocks/${symbol}/bars` + qs({ timeframe: o.timeframe, start: o.start, end: o.end, limit: 10000, feed: o.feed ?? barsFeed, adjustment: "split" })),
+    news: (o: { start: string; end?: string; pageToken?: string }) => call<{ news: AlpacaNews[]; next_page_token: string | null }>(data, "/v1beta1/news" + qs({ start: o.start, end: o.end, limit: 50, sort: "desc", include_content: "true", page_token: o.pageToken })),
   };
 }
 export type AlpacaOrder = { id: string; client_order_id: string; symbol: string; side: string; qty: string; type: string; status: string; filled_qty: string; filled_avg_price: string | null; limit_price: string | null; stop_price: string | null; submitted_at: string; filled_at: string | null; legs?: AlpacaOrder[] | null };

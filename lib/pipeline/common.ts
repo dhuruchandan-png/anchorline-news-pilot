@@ -23,3 +23,9 @@ export function lastClose(now: Date): Date {
   for (let i = 0; i < 6; i++) { const d = new Date(now.getTime() - i * 864e5), c = etAt(etDate(d), "16:00"); if (etDow(d) <= 5 && c <= now) return c; }
   return now;
 }
+
+/** Runs `fn` over `items` with at most `n` at a time. `fn` handles its own errors (a throw here would reject the whole run). */
+export async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { for (;;) { const k = i++; if (k >= items.length) return; await fn(items[k]); } }));
+}
