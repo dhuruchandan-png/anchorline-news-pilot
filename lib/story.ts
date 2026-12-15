@@ -1,4 +1,4 @@
-import { derive, type Pilot, type Trade } from "./pilot";
+import { NOT_ABOUT_A_STOCK, NOT_SPECIFIC_OR_MATERIAL, derive, type Pilot, type Trade } from "./pilot";
 import { pct, sgnUsd, usd } from "./fmt";
 
 /** Everything a slide says in words is computed here from the same Pilot object the charts draw, so a title can never disagree with its chart. */
@@ -16,21 +16,20 @@ export function perDay(p: Pilot) {
   return PILOT_DAYS.map(([d, label]) => { const t = p.trades.filter((x) => x.entryET.split(" ").slice(0, 2).join(" ") === label); return { d, label, macro: MACRO[d], done: t.filter((x) => !x.open).length, open: t.filter((x) => x.open).length }; });
 }
 
-const BAD0 = new Set(["NOT_RELEVANT", "TICKER_UNVERIFIED", "AI_UNAVAILABLE"]), BAD1 = new Set([...BAD0, "LOW_MATERIALITY", "NOT_SPECIFIC"]);
 /** The headlines that reached funnel stage i (0 = all read … 5 = filled), newest first, from the stored verdicts. */
 export function stageNews(p: Pilot, i: number) {
-  return p.news.filter((n) => { const c = n[4].split(" · ")[0]; return i === 0 ? true : i === 1 ? !BAD0.has(c) : i === 2 ? !BAD1.has(c) : n[3] === "traded" || c === "PASSED_GUARDS"; });
+  return p.news.filter((n) => { const c = n[4].split(" · ")[0]; return i === 0 ? true : i === 1 ? !NOT_ABOUT_A_STOCK.includes(c) : i === 2 ? !NOT_SPECIFIC_OR_MATERIAL.includes(c) : n[3] === "traded"; }); // from stage 4 on, only what the entry planner scored and ordered
 }
 
 export const positionPct = (t: Trade, equity: number) => ((t.cur * t.qty) / equity) * 100;
 
 export function titles(p: Pilot) {
-  const { ret, spyRet, diff } = returns(p), { closed, openT, wins, realised } = derive(p), f = p.funnel, read = f[0]?.[1] ?? 0, material = f[2]?.[1] ?? 0, above = f[3]?.[1] ?? 0;
+  const { ret, spyRet, diff } = returns(p), { closed, openT, wins, realised } = derive(p), f = p.funnel, queued = p.news.filter((n) => n[3] === "queued").length, read = f[0]?.[1] ?? 0, material = f[2]?.[1] ?? 0, above = f[3]?.[1] ?? 0;
   const maxW = Math.max(0, ...openT.map((t) => positionPct(t, p.EQUITY))), cashPct = (p.CASH / p.EQUITY) * 100, tot = p.cost.reduce((a, c) => a + c.news + c.reason + c.email, 0);
   const moved = p.eq.length > 1;
   return {
     stand: p.trades.length ? `${closed.length} of 20 trades completed and ${openT.length} open: the portfolio is ${pct(ret, 2)}, the S&P 500 ${pct(spyRet, 2)}`
-      : read ? `No trade yet: ${read.toLocaleString("en-US")} headlines read, ${material} specific and material, ${above} above the score threshold` : "The pilot is set up and waiting for its first headline and its first trade",
+      : read ? `No trade yet: ${read.toLocaleString("en-US")} headlines read, ${material} specific and material, ${queued ? `${queued} queued for the open` : `${above} above the score threshold`}` : "The pilot is set up and waiting for its first headline and its first trade",
     perf: moved ? `${diff >= 0 ? "Ahead of" : "Behind"} the S&P 500 by ${Math.abs(diff).toFixed(2)} points: portfolio ${pct(ret, 2)}, S&P 500 ${pct(spyRet, 2)}` : "The equity line starts one minute after the US open, at 20:00 IST",
     funnel: read ? `Of ${read.toLocaleString("en-US")} headlines read, ${material} were specific and material, and ${f[5]?.[1] ?? 0} became trades` : "Every headline passes through six checks before any money moves",
     pace: p.pace.state === "notstarted" ? "Twenty completed trades needs about four a day" : `${closed.length} of 20 trades completed: ${p.pace.state === "behind" ? "behind" : "on"} pace, ${p.pace.expected} expected by Friday`,

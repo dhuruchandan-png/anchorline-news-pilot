@@ -1,7 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { sql } from "./db";
 import { behindPace } from "./engine/score";
-import { CONSTITUTION_CHIPS, JOB_SCHEDULE, WHY_LABEL, type CondRow, type CostRow, type InboxRow, type JobRow, type LearnRow, type NewsRow, type Pilot, type SourceRow, type Trade } from "./pilot";
+import { CONSTITUTION_CHIPS, JOB_SCHEDULE, WHY_LABEL, type CondRow, type CostRow, type InboxRow, type JobRow, type LearnRow, type NewsRow, NOT_ABOUT_A_STOCK, NOT_SPECIFIC_OR_MATERIAL, type Pilot, type SourceRow, type Trade } from "./pilot";
 
 type Row = Record<string, unknown>;
 const IST = "Asia/Kolkata", ET = "America/New_York", START = 100000;
@@ -118,11 +118,11 @@ export async function getLivePilot(now = new Date()): Promise<Pilot> {
   const learn: LearnRow[] = [...tu].reverse().slice(0, 20).map((u) => ({ id: String(u.id), ticker: String(u.symbol ?? ""), exitT: u.exit_filled_at ? istShort(u.exit_filled_at) : istShort(u.created_at), srcShort: String(srcShort.get(String(u.source_key)) ?? u.source_key), before: num(u.trust_before), after: num(u.trust_after), excess: num(u.excess_pct) }));
 
   // news, funnel
-  const kind = (c: string): NewsRow[3] => (c === "TRADED" || c === "PLANNED" ? "traded" : c === "MACRO_CONTEXT" ? "context" : "rejected");
+  const kind = (c: string): NewsRow[3] => (c === "TRADED" || c === "PLANNED" ? "traded" : c === "MACRO_CONTEXT" ? "context" : c === "PASSED_GUARDS" ? "queued" /* passed every check, waiting for the entry planner at the open: not a rejection */ : "rejected");
   const news: NewsRow[] = na.map((a) => /* all of the last 3 days (300 at most), so a click on a skip reason finds every item it counted */ [istShort(a.created_at), String(a.headline), String(a.source_key), kind(String(a.verdict_code)), `${a.verdict_code}${a.ticker ? ` · ${a.ticker}` : ""}`]);
   const whyMap = new Map<string, number>(); na.forEach((a) => { if (kind(String(a.verdict_code)) === "rejected") { const l = WHY_LABEL[String(a.verdict_code)] ?? String(a.verdict_code); whyMap.set(l, (whyMap.get(l) ?? 0) + 1); } });
   const f = ds[0] ?? {};
-  const vc = (c: unknown) => String(c), rel = na.filter((a) => !["NOT_RELEVANT", "TICKER_UNVERIFIED", "AI_UNAVAILABLE"].includes(vc(a.verdict_code))).length, spec = na.filter((a) => !["NOT_RELEVANT", "TICKER_UNVERIFIED", "AI_UNAVAILABLE", "LOW_MATERIALITY", "NOT_SPECIFIC"].includes(vc(a.verdict_code))).length; // before the daily stats row exists, count straight from the assessments
+  const vc = (c: unknown) => String(c), rel = na.filter((a) => !NOT_ABOUT_A_STOCK.includes(vc(a.verdict_code))).length, spec = na.filter((a) => !NOT_SPECIFIC_OR_MATERIAL.includes(vc(a.verdict_code))).length; // before the daily stats row exists, count straight from the assessments
   const funnel: [string, number][] = [["News items read", Math.max(num(f.news_read), na.length)], ["About a tradable US stock", Math.max(num(f.relevant), rel)], ["Specific, material event", Math.max(num(f.specific), spec)], ["Score ≥ threshold", num(f.above_threshold)], ["Passed every risk check", num(f.passed_risk)], ["Filled at Alpaca", num(f.filled)]];
 
   // email

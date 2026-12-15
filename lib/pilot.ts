@@ -13,7 +13,10 @@ export type Trade = {
 };
 export type SourceRow = { k: string; name: string; short: string; prior: number; why: string; trust: number; right: number; wrong: number; hist: number[] };
 export type LearnRow = { id: string; ticker: string; exitT: string; srcShort: string; before: number; after: number; excess: number };
-export type NewsRow = [time: string, headline: string, src: string, kind: "traded" | "rejected" | "context", code: string];
+export type NewsRow = [time: string, headline: string, src: string, kind: "traded" | "queued" | "rejected" | "context", code: string];
+/** Verdicts that stop a headline before each funnel stage. One list, used by the funnel count and by the headlines listed under it, so the two cannot drift apart. */
+export const NOT_ABOUT_A_STOCK = ["NOT_RELEVANT", "TICKER_UNVERIFIED", "AI_UNAVAILABLE"];
+export const NOT_SPECIFIC_OR_MATERIAL = [...NOT_ABOUT_A_STOCK, "LOW_MATERIALITY", "NO_SPECIFIC_EVENT", "NOT_SINGLE_STOCK"];
 export type CostRow = { d: string; news: number; reason: number; email: number };
 export type InboxRow = { t: string; from: string; check: "ok" | "warn" | "bad" | "none"; as: string; did: string; body: string; reply: string };
 export type ReportRow = { d: string; t: string; x: string; body: string };
