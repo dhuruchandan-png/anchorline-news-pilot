@@ -1,14 +1,16 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import useSWR from "swr";
 import type { Pilot } from "@/lib/pilot";
 import { TradeDetail } from "./TradeDetail";
 import { useSpotlight } from "./Pipeline";
 
-type Ui = { openTrade: (id: string) => void; modal: (node: ReactNode) => void; goTab: (t: string) => void; tab: string; setTab: (t: string) => void };
+type Ui = { openTrade: (id: string) => void; modal: (node: ReactNode) => void; goTab: (t: string) => void; tab: string; setTab: (t: string) => void; newsWhy: string; setNewsWhy: (w: string) => void; goNews: (w: string) => void };
+const TAB_KEYS = ["ov", "tr", "nw", "src", "rules", "cost"];
+type Toast = { id: number; text: string; trade?: string };
 const Ctx = createContext<Ui>(null!);
 export const useUi = () => useContext(Ctx);
 const PCtx = createContext<Pilot>(null!);
@@ -35,21 +37,41 @@ function pilotDay(now: Date) {
 }
 
 export function Shell({ children, initial }: { children: ReactNode; initial: Pilot }) {
-  const { data, error } = useSWR<Pilot>("/api/pilot", (u: string) => fetch(u).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }), { fallbackData: initial, refreshInterval: 30000, revalidateOnFocus: true });
+  const { data, error, mutate, isValidating } = useSWR<Pilot>("/api/pilot", (u: string) => fetch(u).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }), { fallbackData: initial, refreshInterval: 30000, revalidateOnFocus: true, onSuccess: () => setStamp(Date.now()) });
+  const [stamp, setStamp] = useState(0); useEffect(() => setStamp(Date.now()), []); // the page itself was just rendered from fresh data
   const pilot: Pilot = error && data ? { ...data, delayed: true } : data ?? initial;
   const path = usePathname(); const now = useClock(); useSpotlight();
   const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [tradeId, setTradeId] = useState<string | null>(null);
   const [modalNode, setModal] = useState<ReactNode>(null);
-  const [tab, setTabState] = useState("ov");
+  const [tab, setTabState] = useState("ov"); const [newsWhy, setNewsWhy] = useState(""); const [toasts, setToasts] = useState<Toast[]>([]);
   useEffect(() => { setTheme((document.documentElement.dataset.theme as "light" | "dark") || "dark"); const q = new URLSearchParams(location.search).get("tab"); if (q) setTabState(q); }, []);
   const setTab = useCallback((t: string) => { setTabState(t); history.replaceState(null, "", t === "ov" ? location.pathname : `?tab=${t}`); }, []);
   const toggle = () => { const n = theme === "dark" ? "light" : "dark"; setTheme(n); document.documentElement.dataset.theme = n; try { localStorage.setItem("anc-theme", n); } catch (e) { console.warn("theme not saved", e); } };
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setTradeId(null); setModal(null); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setTradeId(null); setModal(null); return; }
+      const el = e.target as HTMLElement | null; if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName ?? "")) return;
+      if (e.key === "t") toggle(); else if (e.key === "r") void mutate(); else if (location.pathname.startsWith("/karthik") && /^[1-6]$/.test(e.key)) setTab(TAB_KEYS[Number(e.key) - 1]);
+    };
+    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+  });
+  // A short message when a trade is bought or sold, or trading is halted, while the page is open (compared with the previous refresh).
+  const seen = useRef<{ trades: Map<string, boolean>; kill: boolean } | null>(null);
+  useEffect(() => {
+    if (pilot.delayed) return; // a failed read shows no trades: it must not look like they were all new later
+    const prev = seen.current; seen.current = { trades: new Map(pilot.trades.map((x) => [x.id, x.open])), kill: pilot.kill.active }; if (!prev) return;
+    const add: Omit<Toast, "id">[] = [];
+    pilot.trades.forEach((x) => { const was = prev.trades.get(x.id); if (was === undefined) add.push({ text: `Bought ${x.qty} ${x.ticker} at $${x.px.toFixed(2)}`, trade: x.id }); else if (was && !x.open) add.push({ text: `Sold ${x.ticker}: ${x.exitNote}`, trade: x.id }); });
+    if (pilot.kill.active && !prev.kill) add.push({ text: `Trading halted: ${pilot.kill.types.join(", ")}` });
+    if (!add.length) return; const made = add.map((a, i) => ({ ...a, id: Date.now() + i }));
+    setToasts((x) => [...x, ...made]); setTimeout(() => setToasts((x) => x.filter((y) => !made.some((m) => m.id === y.id))), 12000);
+  }, [pilot.trades, pilot.kill.active, pilot.kill.types, pilot.delayed]);
   const t = tradeId ? pilot.trades.find((x) => x.id === tradeId) : null;
   const ms = now ? marketState(now) : null;
   const ist = now ? formatInTimeZone(now, "Asia/Kolkata", "EEE d MMM · HH:mm") + " IST · " + formatInTimeZone(now, "America/New_York", "HH:mm") + " ET" : "";
-  const ui: Ui = { openTrade: setTradeId, modal: setModal, goTab: setTab, tab, setTab };
+  const ui: Ui = { openTrade: setTradeId, modal: setModal, goTab: setTab, tab, setTab, newsWhy, setNewsWhy, goNews: (w) => { setNewsWhy(w); setTab("nw"); } };
+  const ago = stamp ? Math.max(0, Math.round((Date.now() - stamp) / 1000)) : null;
   return (
     <PCtx.Provider value={pilot}><Ctx.Provider value={ui}>
       <a className="skip" href="#main">Skip to content</a>
@@ -58,6 +80,7 @@ export function Shell({ children, initial }: { children: ReactNode; initial: Pil
           <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><circle cx={12} cy={5} r={2.2} /><path d="M12 7.2V21M7 11h10M4.5 14.5c0 3.6 3.4 6.5 7.5 6.5s7.5-2.9 7.5-6.5" /></svg>Anchorline pilot</Link>
         <div className="status" data-testid="status">
           <span className="pill"><span className="dot" style={ms && !ms.open ? { background: "var(--muted)", boxShadow: "none" } : undefined} />{ms ? (ms.open ? <>Market open · closes in <b className="num">{Math.floor(ms.left / 60)}h {String(ms.left % 60).padStart(2, "0")}m</b></> : "Market closed") : "Loading clock…"}</span>
+          <button type="button" className="pill live-pill" data-testid="live-pill" onClick={() => void mutate()} title="Refresh now (r)" aria-label="Refresh now"><span className="dot" style={error ? { background: "#c0392b", boxShadow: "none" } : undefined} /><span suppressHydrationWarning>{error ? "Offline, retrying" : isValidating ? "Updating…" : ago == null ? "Live" : ago < 5 ? "Live · just now" : `Live · ${ago < 90 ? `${ago}s` : `${Math.round(ago / 60)} min`} ago`}</span></button>
           <span className="pill num" suppressHydrationWarning>{ist || "—"}</span>
           <span className="pill">{now ? pilotDay(now) : "paper"}</span>
         </div>
@@ -68,6 +91,7 @@ export function Shell({ children, initial }: { children: ReactNode; initial: Pil
       {pilot.delayed && <div className="banner" role="status" style={{ background: "var(--warn-bg, #fff4d6)" }}>Live data is delayed: the last read failed, so this may be out of date. Retrying every 30 seconds.</div>}
       {pilot.kill.active && <div className="banner" role="alert">Trading halted: {pilot.kill.types.join(", ")}. Existing positions are managed by the exit monitor.</div>}
       <main id="main">{children}</main>
+      <div className="toasts" role="status" aria-live="polite">{toasts.map((x) => <div className="toast" key={x.id}><span>{x.text}</span>{x.trade && <button className="linkbtn small" onClick={() => { setTradeId(x.trade!); setToasts((y) => y.filter((z) => z.id !== x.id)); }}>Details</button>}<button className="x" aria-label="Dismiss" onClick={() => setToasts((y) => y.filter((z) => z.id !== x.id))}>×</button></div>)}</div>
       <div className={`scrim ${t ? "on" : ""}`} onClick={() => setTradeId(null)} />
       <aside className={`drawer ${t ? "on" : ""}`} aria-hidden={!t} aria-label="Trade details" role="dialog">
         {t && <div className="in"><div className="spread"><div className="mono muted">{t.id}</div><div className="row"><Link className="linkbtn small" href={`/trades/${t.id}`}>Permalink</Link><button className="x" onClick={() => setTradeId(null)} aria-label="Close">Close ✕</button></div></div><TradeDetail t={t} p={pilot} /></div>}

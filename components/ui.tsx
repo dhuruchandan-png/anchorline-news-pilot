@@ -7,6 +7,11 @@ export const Chip = ({ kind, children }: { kind?: "ok" | "bad" | "wait" | "warnc
 export const Card = ({ children, style, className = "" }: { children: ReactNode; style?: React.CSSProperties; className?: string }) => <div className={`card ${className}`} style={style}>{children}</div>;
 export const Kpi = ({ lab, val, note }: { lab: ReactNode; val: ReactNode; note: ReactNode }) => <div className="card kpi" data-testid={`kpi-${String(lab).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}><div className="lab">{lab}</div><div className="val num">{val}</div><div className="note">{note}</div></div>;
 
+export function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return <button type="button" className="linkbtn small" aria-label={`${label} ${text}`} onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }, (err) => console.warn("copy failed", err)); }}>{done ? "Copied ✓" : label}</button>;
+}
+
 export function Seg<T extends string>({ opts, value, onChange, label }: { opts: [T, string][]; value: T; onChange: (v: T) => void; label: string }) {
   return <div className="seg" role="group" aria-label={label}>{opts.map(([k, l]) => <button key={k} className={value === k ? "on" : ""} aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}</div>;
 }

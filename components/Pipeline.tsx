@@ -21,7 +21,7 @@ function useCountUp(to: number, ms = 900) {
 const Count = ({ n }: { n: number }) => <>{Math.round(useCountUp(n)).toLocaleString()}</>;
 
 export function Pipeline() {
-  const p = usePilot(); const { setTab } = useUi();
+  const p = usePilot(); const { setTab, goNews } = useUi();
   const [sel, setSel] = useState(0); const [kind, setKind] = useState<"all" | "traded" | "rejected" | "context">("all");
   const funnel = p.funnel.length ? p.funnel : ([["News items read", 0], ["About a tradable US stock", 0], ["Specific, material event", 0], ["Score ≥ threshold", 0], ["Passed every risk check", 0], ["Filled at Alpaca", 0]] as [string, number][]);
   const top = Math.max(1, funnel[0][1]);
@@ -41,7 +41,7 @@ export function Pipeline() {
         <button className="linkbtn small" style={{ margin: "8px 4px 2px" }} onClick={() => setTab("nw")}>Open all news &amp; decisions →</button>
       </div>
       {why.length > 0 && <div className="whyb"><h4 className="muted small" style={{ margin: "0 0 6px", textTransform: "uppercase", letterSpacing: ".8px" }}>Why items were skipped</h4>
-        {why.map(([l, n]) => <div className="wrow" key={l} title={`${n} items`}><span className="small">{l}</span><div className="track"><div className="fill" style={{ width: `${(n / whyMax) * 100}%` }} /></div><b className="num small">{n}</b></div>)}</div>}
+        {why.map(([l, n]) => <div className="wrow" key={l} title={`${n} items: click to see them`} role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={() => goNews(l)} onKeyDown={(e) => e.key === "Enter" && goNews(l)}><span className="small">{l}</span><div className="track"><div className="fill" style={{ width: `${(n / whyMax) * 100}%` }} /></div><b className="num small">{n}</b></div>)}</div>}
     </div>
   </div>;
 }

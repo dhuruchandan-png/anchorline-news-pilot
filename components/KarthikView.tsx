@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { derive, srcNameOf } from "@/lib/pilot";
+import { derive, srcNameOf, whyOf, type Trade } from "@/lib/pilot";
 import { Card, Chip, Kpi, LineChart, Ring, Seg, Spark, arrow, cls, pct, sgnUsd, usd, type Marker } from "./ui";
 import { usePilot, useUi } from "./Shell";
 import { Pipeline, PilotWeek } from "./Pipeline";
@@ -68,6 +68,14 @@ function Overview() {
 }
 
 type SortKey = "entry" | "ticker" | "event" | "src" | "weight" | "pnl" | "excess" | "status" | "id";
+/** One row per trade, exactly as shown. A leading = + - @ is neutralised so a spreadsheet never runs text from a headline. */
+function csv(rows: Trade[]) {
+  const cell = (x: unknown) => { let v = x == null ? "" : String(x); if (/^[=+@\t\r-]/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
+  const head = ["trade_id", "ticker", "company", "news", "source", "bought_et", "qty", "entry_price", "weight_pct", "status", "sold_et", "exit_price", "pnl_usd", "return_pct", "vs_spy_pct", "exit_reason", "news_url", "reason"];
+  const lines = rows.map((t) => [t.id, t.ticker, t.company, t.event, t.src, t.entryET, t.qty, t.px, t.weight.toFixed(2), t.status, t.exitET, t.xpx, t.pnl.toFixed(2), t.pct.toFixed(2), t.excess.toFixed(2), t.exitNote, t.url, t.reason].map(cell).join(","));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([[head.join(","), ...lines].join("\n")], { type: "text/csv" })); a.download = "anchorline-trades.csv"; a.click();
+}
+
 function Trades() {
   const { openTrade } = useUi(); const p = usePilot(), { trades } = p, srcName = (k: string) => srcNameOf(p, k);
   const [s, setS] = useState<"all" | "open" | "closed">("all"); const [src, setSrc] = useState(""); const [evt, setEvt] = useState(""); const [q, setQ] = useState("");
@@ -79,7 +87,7 @@ function Trades() {
     <div className="filters"><Seg label="Status" opts={[["all", "All"], ["open", "Open"], ["closed", "Closed"]]} value={s} onChange={setS} />
       <select aria-label="Source" value={src} onChange={(e) => setSrc(e.target.value)}><option value="">All sources</option>{[...new Set(trades.map((t) => t.src))].map((k) => <option key={k} value={k}>{srcName(k)}</option>)}</select>
       <select aria-label="Event type" value={evt} onChange={(e) => setEvt(e.target.value)}><option value="">All event types</option>{[...new Set(trades.map((t) => t.etype))].sort().map((e) => <option key={e}>{e}</option>)}</select>
-      <input type="search" aria-label="Search" placeholder="Search ticker or company" value={q} onChange={(e) => setQ(e.target.value)} /><span className="muted small">{rows.length} of {trades.length} trades</span></div>
+      <input type="search" aria-label="Search" placeholder="Search ticker or company" value={q} onChange={(e) => setQ(e.target.value)} /><span className="muted small">{rows.length} of {trades.length} trades</span><button type="button" className="linkbtn small" onClick={() => csv(rows)} disabled={!rows.length}>Export CSV</button></div>
     <div className="tblwrap"><table className="tbl" data-testid="trades-table"><thead><tr>{th("id", "Trade")}{th("ticker", "Stock")}{th("event", "News event")}{th("src", "Source")}{th("entry", "Bought (IST)")}{th("weight", "Size", true)}{th("pnl", "P&L", true)}{th("excess", "vs SPY", true)}{th("status", "Status / exit")}</tr></thead>
       <tbody>{rows.map((t) => <tr key={t.id} data-testid={`trade-${t.id}`} tabIndex={0} onClick={() => openTrade(t.id)} onKeyDown={(e) => e.key === "Enter" && openTrade(t.id)}>
         <td className="mono">{t.id}</td><td><span className="t">{t.ticker}</span><div className="muted small">{t.company}</div></td><td>{t.event}<div className="muted small">{t.etype}</div></td><td className="small">{srcName(t.src)}</td><td className="num small">{t.entryT}</td><td className="r num">{t.weight.toFixed(1)}%</td>
@@ -89,15 +97,18 @@ function Trades() {
 }
 
 function News() {
-  const p = usePilot(), { news: NEWS, why: WHY } = p, srcName = (k: string) => srcNameOf(p, k);
-  const [v, setV] = useState(""); const max = Math.max(1, ...WHY.map((w) => w[1]));
+  const p = usePilot(), { news: NEWS, why: WHY } = p, srcName = (k: string) => srcNameOf(p, k), { newsWhy, setNewsWhy } = useUi();
+  const [v, setV] = useState(""); const [q, setQ] = useState("");
+  const shown = NEWS.filter((n) => (!v || n[3] === v) && (!newsWhy || whyOf(n[4].split(" · ")[0]) === newsWhy) && (!q || (n[1] + n[4]).toLowerCase().includes(q.toLowerCase()))); const max = Math.max(1, ...WHY.map((w) => w[1]));
   return <div className="grid g21">
     <Card><div className="spread"><div><h3>What the system read, and what it decided</h3><p className="sub">Every news item gets a verdict and a reason code, so a quiet day is explainable</p></div>
-      <select aria-label="Verdict" value={v} onChange={(e) => setV(e.target.value)}><option value="">All verdicts</option>{[...new Set(NEWS.map((n) => n[3]))].map((x) => <option key={x}>{x}</option>)}</select></div>
+      <div className="row"><input type="search" aria-label="Search headlines" placeholder="Search headline or ticker" value={q} onChange={(e) => setQ(e.target.value)} />
+      <select aria-label="Verdict" value={v} onChange={(e) => setV(e.target.value)}><option value="">All verdicts</option>{[...new Set(NEWS.map((n) => n[3]))].map((x) => <option key={x}>{x}</option>)}</select></div></div>
+      {newsWhy && <div className="row small" style={{ margin: "6px 0" }}><Chip kind="warnc">Reason: {newsWhy}</Chip><button className="linkbtn small" onClick={() => setNewsWhy("")}>Clear ✕</button></div>}
       <div className="tblwrap"><table className="tbl"><thead><tr><th>Time (IST)</th><th>Headline</th><th>Source</th><th>Verdict</th></tr></thead><tbody>
-        {NEWS.filter((n) => !v || n[3] === v).map((n) => <tr key={n[0] + n[1]} style={{ cursor: "default" }}><td className="num small">{n[0]}</td><td>{n[1]}</td><td className="small">{srcName(n[2])}</td><td><Chip kind={n[3] === "traded" ? "ok" : n[3] === "context" ? "warnc" : "bad"}>{n[3]}</Chip><div className="mono muted" style={{ marginTop: 3 }}>{n[4]}</div></td></tr>)}</tbody></table>{!NEWS.length && <Empty>No news assessed yet.</Empty>}</div></Card>
+        {shown.map((n) => <tr key={n[0] + n[1]} style={{ cursor: "default" }}><td className="num small">{n[0]}</td><td>{n[1]}</td><td className="small">{srcName(n[2])}</td><td><Chip kind={n[3] === "traded" ? "ok" : n[3] === "context" ? "warnc" : "bad"}>{n[3]}</Chip><div className="mono muted" style={{ marginTop: 3 }}>{n[4]}</div></td></tr>)}</tbody></table>{!shown.length && <Empty>{NEWS.length ? "No items match these filters." : "No news assessed yet."}</Empty>}</div></Card>
     <Card><h3>Why no trade? (last 3 days)</h3><p className="sub">Reason codes for items that reached scoring but were not traded</p>
-      {[...WHY].sort((a, b) => b[1] - a[1]).map(([l, n]) => <div className="funnel" key={l} style={{ gridTemplateColumns: "1fr 120px 28px" }}><span>{l}</span><div className="bar"><div style={{ width: `${(n / max) * 100}%` }} /></div><span className="num" style={{ textAlign: "right" }}>{n}</span></div>)}
+      {[...WHY].sort((a, b) => b[1] - a[1]).map(([l, n]) => <div className="funnel" key={l} role="button" tabIndex={0} title="Show these items" onClick={() => setNewsWhy(newsWhy === l ? "" : l)} onKeyDown={(e) => e.key === "Enter" && setNewsWhy(newsWhy === l ? "" : l)} style={{ gridTemplateColumns: "1fr 120px 28px", cursor: "pointer", fontWeight: newsWhy === l ? 700 : undefined }}><span>{l}</span><div className="bar"><div style={{ width: `${(n / max) * 100}%` }} /></div><span className="num" style={{ textAlign: "right" }}>{n}</span></div>)}
       <div className="sect"><h4>Quiet-day rule</h4><div className="callout">A trade needs a specific, verified news event, a score of at least 0.62 (0.50 if the pilot falls behind its 20-trade pace, at smaller size), and every risk check passing. If nothing qualifies, the evening report says so and lists the top rejected items.</div></div></Card>
   </div>;
 }

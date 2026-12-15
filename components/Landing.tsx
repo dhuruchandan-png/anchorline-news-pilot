@@ -30,7 +30,7 @@ export function Landing() {
         <div className="stat"><small>Portfolio</small><b className="num">{usd(eq)}</b><span className={ret >= 0 ? "up" : "down"}>{pct(ret, 2)} since start</span></div>
         <div className="stat"><small>Completed trades</small><b className="num">{done}<span className="muted"> / 20</span></b><span className="muted">goal by Fri 18 Dec</span></div>
         <div className="stat"><small>Open now</small><b className="num">{openT.length}</b><span className="muted">each sold within 3 days</span></div>
-        <div className="stat"><small>Headlines read</small><b className="num">{p.news.length}</b><span className="muted">every one gets a verdict</span></div>
+        <div className="stat"><small>Headlines read</small><b className="num">{(p.funnel[0]?.[1] ?? p.news.length).toLocaleString()}</b><span className="muted">every one gets a verdict</span></div>
       </div>
     </div>
     <h2 className="pick">Choose your view</h2>

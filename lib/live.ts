@@ -1,7 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { sql } from "./db";
 import { behindPace } from "./engine/score";
-import { CONSTITUTION_CHIPS, JOB_SCHEDULE, type CondRow, type CostRow, type InboxRow, type JobRow, type LearnRow, type NewsRow, type Pilot, type SourceRow, type Trade } from "./pilot";
+import { CONSTITUTION_CHIPS, JOB_SCHEDULE, WHY_LABEL, type CondRow, type CostRow, type InboxRow, type JobRow, type LearnRow, type NewsRow, type Pilot, type SourceRow, type Trade } from "./pilot";
 
 type Row = Record<string, unknown>;
 const IST = "Asia/Kolkata", ET = "America/New_York", START = 100000;
@@ -16,7 +16,6 @@ const pilotEnd = () => process.env.PILOT_END ?? "2026-12-18";
 
 const CATEGORY: [RegExp, string][] = [[/^earnings/, "Earnings"], [/^guidance/, "Guidance"], [/^(fda|trial)/, "Regulatory decision"], [/^contract/, "Contract / deal"], [/^m_and_a/, "M&A"], [/^(buyback|dividend)/, "Capital return"], [/^analyst/, "Analyst rating"]];
 const category = (t: unknown) => CATEGORY.find(([re]) => re.test(String(t ?? "")))?.[1] ?? "Other";
-const WHY_LABEL: Record<string, string> = { PRICED_IN: "Priced in (moved > 12% before entry)", NO_SPECIFIC_EVENT: "No specific event", LOW_MATERIALITY: "Low materiality", RUMOUR_UNCONFIRMED: "Rumour, unconfirmed", STALE_REHASH: "Old news repeated", EVIDENCE_NOT_FOUND: "Quote not found in the text", LINK_BROKEN: "News link did not open", INSUFFICIENT_AT_CAP: "Could not verify in 3 look-ups", BELOW_THRESHOLD: "Below the score threshold", SOURCE_MUTED: "Source muted, no corroboration", BEARISH_NO_POSITION: "Bearish (long-only)", ILLIQUID: "Illiquid / under $5", PRICE_TOO_LOW: "Illiquid / under $5", ALREADY_HELD: "Already held / daily limit", DAILY_LIMIT: "Already held / daily limit", REENTRY_BLOCKED: "Already held / daily limit", CAP_EXCEEDED: "Risk check failed (cap or cash)", CASH_FLOOR: "Risk check failed (cap or cash)", NOT_SINGLE_STOCK: "Not about one stock", AI_UNAVAILABLE: "AI unavailable (failed closed)" };
 const INTENT: Record<string, string> = { condition_change: "Condition change", command: "Command", question: "Question", acknowledgement: "Acknowledgement", other: "Other" };
 
 /** Entry sessions left (Friday counts half), from today in ET, for the pace rule. */
@@ -86,6 +85,8 @@ export async function getLivePilot(now = new Date()): Promise<Pilot> {
   const qrows: Row[] = ids.length ? await db`select news_id, guarded from news_assessments where stage='deep' and news_id = any(${ids}::uuid[])` : [];
   const quote = new Map(qrows.map((q) => [String(q.news_id), String(((q.guarded as { evidence_quotes?: string[] } | null)?.evidence_quotes ?? [])[0] ?? "")]));
 
+  const tids = trows.map((t) => String(t.id));
+  const orows: Row[] = tids.length ? await db`select trade_id, client_order_id, kind, status, qty, filled_avg_price, coalesce(filled_at, submitted_at) as at from orders where trade_id = any(${tids}::text[]) and alpaca_order_id not like 'rejected-%' order by submitted_at, filled_at` : [];
   const trades: Trade[] = trows.map((r) => {
     const open = r.status === "open", px = num(r.entry_avg_price), qty = num(r.qty), cur_ = open ? num(r.last_price, px) : num(r.exit_avg_price, px);
     const sc = (r.score_components ?? {}) as Record<string, number>, u = upd.get(String(r.id));
@@ -100,6 +101,7 @@ export async function getLivePilot(now = new Date()): Promise<Pilot> {
       entryLimit: num(r.entry_limit), stop: num(r.stop_price), target: num(r.target_price), entryMaxPct: entryMax.get(num(r.conditions_version)) ?? cap, conditionsVersion: num(r.conditions_version, 1),
       mat: num(sc.materiality), conf: num(sc.confidence), fresh: num(sc.freshness), gap: sc.gap_pct == null ? null : num(sc.gap_pct), trust: num(sc.trust), trustBefore: u ? num(u.trust_before) : null, trustAfter: u ? num(u.trust_after) : null, score: num(r.score),
       url: String(r.news_url ?? ""), linkOk: r.news_link_ok === true, linkNote: r.news_link_ok !== true ? "not confirmed" : num(r.news_link_status) >= 400 ? `opens in a browser; this publisher blocks automated checks (HTTP ${r.news_link_status})` : "opens ✓", pub: r.news_pub ? etFull(r.news_pub) : "", quote: quote.get(String(r.news_id)) ?? "", reason: String(r.reason_text ?? ""), reasonSource: String(r.reason_source ?? ""),
+      orders: orows.filter((o) => o.trade_id === r.id).map((o) => ({ cid: String(o.client_order_id), kind: String(o.kind), status: String(o.status), qty: num(o.qty), avg: o.filled_avg_price == null ? null : num(o.filled_avg_price), at: o.at ? istFull(o.at) : "" })),
       checks: rc.map((c) => ({ label: `${c.name}: ${c.value} (limit ${c.limit})`, ok: !!c.ok })), entryIdx: nearest(ms, et), exitIdx: xt ? nearest(ms, xt) : null,
     };
   });
@@ -117,7 +119,7 @@ export async function getLivePilot(now = new Date()): Promise<Pilot> {
 
   // news, funnel
   const kind = (c: string): NewsRow[3] => (c === "TRADED" || c === "PLANNED" ? "traded" : c === "MACRO_CONTEXT" ? "context" : "rejected");
-  const news: NewsRow[] = na.slice(0, 60).map((a) => [istShort(a.created_at), String(a.headline), String(a.source_key), kind(String(a.verdict_code)), `${a.verdict_code}${a.ticker ? ` · ${a.ticker}` : ""}`]);
+  const news: NewsRow[] = na.map((a) => /* all of the last 3 days (300 at most), so a click on a skip reason finds every item it counted */ [istShort(a.created_at), String(a.headline), String(a.source_key), kind(String(a.verdict_code)), `${a.verdict_code}${a.ticker ? ` · ${a.ticker}` : ""}`]);
   const whyMap = new Map<string, number>(); na.forEach((a) => { if (kind(String(a.verdict_code)) === "rejected") { const l = WHY_LABEL[String(a.verdict_code)] ?? String(a.verdict_code); whyMap.set(l, (whyMap.get(l) ?? 0) + 1); } });
   const f = ds[0] ?? {};
   const vc = (c: unknown) => String(c), rel = na.filter((a) => !["NOT_RELEVANT", "TICKER_UNVERIFIED", "AI_UNAVAILABLE"].includes(vc(a.verdict_code))).length, spec = na.filter((a) => !["NOT_RELEVANT", "TICKER_UNVERIFIED", "AI_UNAVAILABLE", "LOW_MATERIALITY", "NOT_SPECIFIC"].includes(vc(a.verdict_code))).length; // before the daily stats row exists, count straight from the assessments
