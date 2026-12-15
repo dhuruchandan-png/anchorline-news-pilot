@@ -58,6 +58,11 @@ export const derive = (p: Pilot) => {
 
 /** Alpaca client_order_ids carry a suffix (-E entry, -X time exit, -F flatten, -N news exit, -T1, -OCO); the trade id is what is left. */
 export const tradeIdOf = (clientOrderId: string) => clientOrderId.replace(/-(E|X|F|N|T1|OCO)$/, "");
+/** A trade by its id or by any of its Alpaca client_order_ids: ours end in -E / -X, but the stop and target legs of a bracket carry random ids Alpaca makes up, which are matched against the stored orders. */
+export const findTrade = (trades: Trade[], key: string) => {
+  const k = key.trim(), id = tradeIdOf(k);
+  return trades.find((t) => t.id === id) ?? trades.find((t) => t.orders?.some((o) => o.cid.toLowerCase() === k.toLowerCase()));
+};
 /** Reason code → the plain label the dashboard shows (shared so a click on a label can filter the news list). */
 export const WHY_LABEL: Record<string, string> = { PRICED_IN: "Priced in (moved > 12% before entry)", NO_SPECIFIC_EVENT: "No specific event", LOW_MATERIALITY: "Low materiality", RUMOUR_UNCONFIRMED: "Rumour, unconfirmed", STALE_REHASH: "Old news repeated", EVIDENCE_NOT_FOUND: "Quote not found in the text", LINK_BROKEN: "News link did not open", INSUFFICIENT_AT_CAP: "Could not verify in 3 look-ups", BELOW_THRESHOLD: "Below the score threshold", SOURCE_MUTED: "Source muted, no corroboration", BEARISH_NO_POSITION: "Bearish (long-only)", ILLIQUID: "Illiquid / under $5", PRICE_TOO_LOW: "Illiquid / under $5", ALREADY_HELD: "Already held / daily limit", DAILY_LIMIT: "Already held / daily limit", REENTRY_BLOCKED: "Already held / daily limit", CAP_EXCEEDED: "Risk check failed (cap or cash)", CASH_FLOOR: "Risk check failed (cap or cash)", NOT_SINGLE_STOCK: "Not about one stock", AI_UNAVAILABLE: "AI unavailable (failed closed)" };
 export const whyOf = (code: string) => WHY_LABEL[code] ?? code;

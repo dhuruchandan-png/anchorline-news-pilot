@@ -24,7 +24,10 @@ export async function withScanLock<T>(db: Db, fn: () => Promise<T>, ttl = 150) {
   if ((await db`select acquire_lock('scan', ${ttl}, ${holder}) as ok`)[0].ok !== true) return { status: "busy", reason: "another scan is still running; this minute's run was left to it" };
   try { return await fn(); } finally { await db`select release_lock('scan', ${holder})`.catch((e) => console.error("release scan lock failed", e)); }
 }
-const scan = (entries: boolean): Handler => async (db) => needs("alpaca") ?? needs("gemini") ?? withScanLock(db, async () => ({ assess: await assessPending(db, new Date(), 40), ...(entries ? { entries: await planEntries(db) } : {}) }));
+const scan = (entries: boolean): Handler => async (db) => needs("alpaca") ?? needs("gemini") ?? withScanLock(db, async () => {
+  const t0 = Date.now(), assess = await assessPending(db, new Date(), 40); // reading news has its own 20 s budget; entries get what is left of ~38 s so the whole scan ends inside the tick's 45 s deadline (at least 8 s, so one candidate is always tried)
+  return { assess, ...(entries ? { entries: await planEntries(db, new Date(), undefined, Math.max(8000, 38000 - (Date.now() - t0))) } : {}) };
+});
 
 export const HANDLERS: Record<string, Handler> = {
   "news-ingest": async (db) => {
@@ -72,7 +75,7 @@ export async function runJob(name: string, slot: string) {
   try {
     boot(); // a non-paper Alpaca URL stops every job
     const detail = await h(db), status = (detail as { status?: string } | null)?.status === "skipped" ? "skipped" : "ok";
-    await db`update job_runs set status=${status}, finished_at=now(), detail=${JSON.stringify(detail)}::jsonb where id=${id}`;
+    await db`update job_runs set status=${status}, finished_at=now(), error=null, detail=${JSON.stringify(detail)}::jsonb where id=${id}`; // error=null: a job the tick gave up on that then finished is not an error
     return { job: name, slot, status, detail };
   } catch (e) {
     console.error("job failed", name, slot, e);

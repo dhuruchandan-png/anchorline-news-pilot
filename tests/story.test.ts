@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoPilot } from "../lib/demo";
 import { emptyLivePilot } from "../lib/live";
-import { derive, funnelFrom } from "../lib/pilot";
+import { derive, findTrade, funnelFrom } from "../lib/pilot";
 import { perDay, returns, stageNews, titles } from "../lib/story";
 
 describe("funnel counts", () => {
@@ -39,4 +39,13 @@ describe("deck titles agree with the data they sit above", () => {
     p.funnel = [["a", 5], ["b", 4], ["c", 2], ["d", 0], ["e", 0], ["f", 0]];
     expect(titles(p).stand).toContain("1 queued for the open");
   });
+});
+
+describe("findTrade", () => {
+  const p = demoPilot(), t = { ...p.trades[0], orders: [{ cid: `${p.trades[0].id}-E`, kind: "entry", status: "filled", qty: 1, avg: 1, at: "" }, { cid: "B76D160B-3154-4a31-99e3-e7d7d533f92d", kind: "stop", status: "held", qty: 1, avg: null, at: "" }] };
+  it("finds a trade by its id, by our -E id, and by the random id Alpaca gives a stop or target leg (any case)", () => {
+    expect(findTrade([t], t.id)?.id).toBe(t.id); expect(findTrade([t], `${t.id}-E`)?.id).toBe(t.id);
+    expect(findTrade([t], "b76d160b-3154-4a31-99e3-e7d7d533f92d")?.id).toBe(t.id); expect(findTrade([t], "  B76D160B-3154-4A31-99E3-E7D7D533F92D ")?.id).toBe(t.id);
+  });
+  it("does not match an id it does not hold", () => { expect(findTrade([t], "b76d160b-3154-4a31-99e3-e7d7d533f9")).toBeUndefined(); expect(findTrade([t], "nope")).toBeUndefined(); });
 });

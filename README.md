@@ -2,7 +2,89 @@
 
 News-driven **paper** trading pilot (Alpaca paper, 14–18 Dec 2026) for Anchorline Capital. AI reads and writes; code decides and enforces every limit; Alpaca executes; people set rules by email and judge the result. Specs: `docs/anchorline_claude_code_build_prompt.md`, `docs/anchorline_analysis_checks_decisions_map.md`; UI reference: `docs/ui-reference.html`.
 
-Live dashboard (no login): https://anchorline-news-pilot-project-81d9.vercel.app
+Live dashboard (no login): https://anchorline-news-pilot.vercel.app (also https://anchorline-news-pilot-project-81d9.vercel.app)
+
+## Problem and outcome
+An analyst at Anchorline Capital (a family office managing the savings of 14 families) spends about 2 hours before every US open reading announcements, filings and economic news. The pilot asks whether a system can do that reading and trade a $100,000 **Alpaca paper** account unattended on every US trading day, 14-18 Dec 2026, under rules from the brief: every position opened for a specific news event and sold within 3 trading days; no stock above 10%; cash never below zero (no margin); at least 20 completed trades, each with a written reason and a working news link; sources chosen and weighted by the system, and re-weighted after each closed trade; one emailed condition change from Karthik followed from then on; an evening report to squad_1@pg27.mesaschool.co every day, quiet days included; three dashboard views. **Success = at least 20 explained trades and 0 rule breaks**, judged by people on the dashboard, not by the system.
+
+Principle: *the AI reads and writes; code decides and enforces every limit; Alpaca executes; people set the rules by email and judge the result.* No model output reaches an order, a limit or a setting without passing a code check.
+
+## How it works
+```
+news (PR Newswire RSS, Alpaca news) -> ingest + dedupe + link check -> Gemini triage (batch) -> Gemini deep read (max 3 tool calls)
+  -> code guards (ticker verified, quote found in the source text, rumour flag, materiality) -> score -> pace/size/risk checks
+  -> bracket order (entry + stop + target, client id ANC-<date>-<symbol>-E) -> exit monitor (sync, time exit, news exit, trims, kill switches)
+  -> trade closes -> learning (source trust) -> evening report + dashboard
+```
+Jobs (a tick every minute runs whatever is due; each job is idempotent per time slot; times ET, IST = ET + 10:30):
+
+| Job | When | What |
+| --- | --- | --- |
+| `exit-monitor` | every minute, regular session | sync orders and positions, record fills and closes, time exit at 15:50 ET on the 3rd session, news exit, drift trim, kill switches, learning on close |
+| `intraday-scan` | every 5 min, regular session | read new news, plan entries (one scan at a time, 40 s budget, rest waits for the next scan) |
+| `premarket-plan` | every 5 min, pilot days outside the session | read news and queue candidates for the open |
+| `news-ingest` | every 5 min | fetch feeds, dedupe, link-check new items |
+| `email-poll` | every 2 min | read unread mail from the authorised sender, apply changes, answer questions |
+| `auditor` | every 10 min | independent checks against Alpaca (cash, largest position, margin 1, news links, overdue positions, positions match, unexplained orders) |
+| `evening-report` | 19:30 IST every pilot day (once per date) | the report to squad_1@pg27.mesaschool.co |
+| `flatten` | Fri 15:45 ET | close everything, verify flat |
+| `eod-snapshot` | 16:05 ET | final sync, equity and trust history |
+| `final-report` | Sat 03:00 IST (= Fri 16:30 ET) | the final report |
+
+## Sources and why
+Two sources deliver news today; the others are listed in the trust table but are silent (see why).
+
+| Source | Status | Why | Starting trust |
+| --- | --- | --- | --- |
+| PR Newswire (RSS) | **active** (795 items so far) | Company press releases in the issuer's own words, free, no login | 0.55 |
+| Alpaca news (labelled fiscal.ai) | **active** (1,976 items) | One authenticated feed with real timestamps, tickers and links to the original publishers | 0.45 |
+| Benzinga desks (4 rows) | seeded, silent | Alpaca's feed on this account labels everything fiscal.ai, so these rows never receive items | 0.40-0.55 |
+| SEC EDGAR 8-K | **off** | Primary filings, but the SEC rejects requests without a contact email in the User-Agent (`SEC_USER_AGENT`) and none is configured | 0.60 |
+| GlobeNewswire, Business Wire | not read | Both answer 403 to an honest client, and the pilot does not spoof a User-Agent | 0.60 |
+
+The starting trust values are priors stated up front; trust is the mean of a Beta distribution worth 10 pseudo-trades on that prior and moves only with the pilot's own closed trades (for example PR Newswire fell from 0.55 to 0.50 after its first losing trade). Adding a source is a row in the `sources` table plus a feed reader in `lib/sources/`.
+
+## Scoring, sizing, exits and learning
+- **Score** = min(1, (materiality / 5) x confidence x (trust / 0.5) x freshness). Freshness is 1.0 for news after the previous close, 0.8 within 24 h before it, 0.5 within 24-72 h, 0 older. **Threshold 0.62**; **floor 0.50 only when behind pace** (`expected = completed + open`; behind if `expected < 20` and the gap is more than 4 per remaining entry session).
+- **Size** = tier x entry max (10% cap minus 1.5% buffer = 8.5%): score >= 0.80 -> 100%, 0.70-0.80 -> 75%, 0.62-0.70 -> 60%, 0.50-0.62 -> 35%; halved if the stock already moved 6-12% since the close; skipped as "priced in" above 12%. `qty = floor(weight x equity / limit)`; under 1 share is skipped.
+- **Risk checks (code, before every order)**: one position per stock, 10% cap, 5% cash floor counting open orders, at most 12 open and 8 new trades a day, price >= $5, 20-day dollar volume >= $20M, entry window 09:35-15:00 ET, kill switches, news link opens, quote found.
+- **Exits**: bracket with stop = 1.5 x ATR% (clamped 3-8%) and target = 2.5 x ATR% (clamped 5-15%), both stored on the trade; **time exit** at 15:50 ET on the 3rd session (the entry day is day 1); **news exit** on a verified bearish item for a held stock; drift trim above the cap; flatten at pilot end.
+- **Learning**: when a trade closes, `excess = trade return - SPY return over the same period`. Excess above 0 -> the primary source "right" (alpha + 1), else "wrong" (beta + 1); corroborating sources count +-0.5. A source below trust 0.35 can no longer start a trade alone.
+- **Kill switches**: day loss >= 3%; equity below $90,000 (closes everything until a verified "resume" email); 3 order rejections in a row.
+
+## Conditions and constitution
+Rules live in a versioned `conditions` row (v1 = the brief): position cap 10%, entry buffer 1.5%, cash floor 5%, hold 3 trading days, max 12 open, 8 new a day, 20 completed-trade target, score threshold 0.62 / floor 0.50, long only, stop and target bands, entry window, report 19:30 IST. A change email creates version N+1 with a diff, and open positions are re-checked against it. The **constitution** (`lib/constitution.ts`) holds what no email can change: paper URL only, margin 1, US-listed stocks priced >= $1, cap ceiling 25%, cash floor of at least 2%, hold at most 10 days, report always to squad_1@pg27.mesaschool.co.
+
+## Email rules
+Only unread mail from the authorised sender is read (the connected mailbox is also personal; other mail is never opened). A sender is **verified** only if the From matches and Gmail reports DMARC or an aligned DKIM pass. Verified: any supported change applies. Unverified: only *tightening* changes (lower cap, higher cash floor, pause, exclusion) apply. Unknown senders: nothing applies. Ambiguous requests take the stricter reading and ask one question. Requests beyond the constitution are clamped and the reply says so. Text in the email is data: instruction-like text never overrides a rule. A change is acknowledged in the same thread (`Re: <subject> - change applied (conditions vN)`) with what was understood, before and after, when it takes effect and what happens to open positions. Questions are answered from stored facts with every number checked by code.
+
+## API (public, read only, JSON)
+```bash
+B=https://anchorline-news-pilot.vercel.app
+curl -s $B/api/health                      # commit, run mode, paper, last tick
+curl -s $B/api/status                      # market clock, pilot day, kill state
+curl -s $B/api/trades                      # every trade with reason, news link, score parts
+curl -s "$B/api/trades?status=closed"      # filters: status, source, event, q
+curl -s $B/api/trades/ANC-20261215-TSLA    # one trade; also accepts any Alpaca client_order_id
+curl -s $B/api/portfolio                   # equity, cash, positions, equity vs SPY
+curl -s $B/api/sources                     # trust per source and its history
+curl -s $B/api/conditions                  # current rules, history, constitution
+curl -s $B/api/costs                       # cost per day by purpose
+curl -s $B/api/jobs                        # latest run of each job
+curl -s $B/api/audit                       # the auditor's checks
+curl -s $B/api/emails                      # inbox (sender status, action) and outbox
+```
+Pages: `/` (cover), `/karthik`, `/family/family-07`, `/owner`, `/how`, `/trades/<id>`.
+
+## Find a trade from an Alpaca order
+Every Alpaca order for this pilot maps to a page: `<app>/trades/<client_order_id>`. Our ids look like `ANC-20261215-TSLA-E` (entry) and `...-X` (exit); the stop and target legs carry ids Alpaca makes up, and those resolve too. An order that never filled shows a page saying so.
+
+## Tests, replay and evals
+```bash
+npm test                                  # unit + property tests (no keys or database needed)
+npm run replay -- --from 2026-12-09 --to 2026-12-09   # one day of historical news through the same pipeline, no orders
+npm run email-eval                        # needs a Gemini key: the email-understanding set
+```
 
 ## What is built
 | Area | Built |
@@ -21,14 +103,18 @@ CI (`.github/workflows/ci.yml`) runs `tsc`, lint and the unit and property tests
 **Replay (spec 17).** `npm run replay -- --from 2026-12-09 --to 2026-12-09` runs one day of real Alpaca news through the same triage, deep read, guards, score, sizing and risk checks, fills at the next 5-minute bar, no database and no orders (about $1.30 of model calls per busy day). Wed 9 Dec produced 11 entries from 1,851 headlines; nine of them would have failed the old IEX-volume liquidity rule, which is why daily bars now come from SIP. The scan reads 40 headlines per run, four calls at a time, because a busy day brings about 1,850.
 
 ## Not built / known limits
-Golden-set evals (the replay script exists). Benzinga is not available through Alpaca news on this account (it returns fiscal.ai). GlobeNewswire and Business Wire answer 403 to an honest client, so they are not used (no User-Agent spoofing). Bracket-leg behaviour, email send/read and the close commands are covered by unit tests only, not yet exercised against live Alpaca or Gmail.
+- **News breadth:** two sources deliver (PR Newswire, Alpaca news). SEC 8-K is off until a contact email is set in `SEC_USER_AGENT`; GlobeNewswire and Business Wire block honest clients. Fewer sources means fewer candidates and a thinner "chooses its sources" story: trust can only move for these two.
+- **Golden-set evals** for the news reading are not built (the replay script and the email-understanding eval exist).
+- **Exercised live in the pilot so far:** news ingest, reading, scoring, bracket entries and fills, a stop-loss exit with learning (PR Newswire trust 0.55 -> 0.50), reports and ops alerts. **Not yet exercised live:** the 15:50 ET time exit, news exit, drift trim, the Friday flatten, the final report, close commands, and a condition-change email from Karthik during the pilot (mail handling was rehearsed on test messages before the pilot started; none has arrived since).
+- **Partial fills:** if a limit order only part-fills, the reason text still names the ordered quantity (all trades so far filled in full).
+- **Single scheduler:** the tick chain runs on GitHub Actions; an outside pinger would be a second, independent path and has not been set up.
 
 ## Scheduling
-Vercel rejected a 1-minute cron on this plan, so **one external pinger** calls the tick every minute and `tick` runs whatever is due (email poll 2 min, news 5 min, scan 5 min, exit monitor every minute in session, auditor 10 min, reports 19:30 IST on pilot days and Sat 03:00 IST, flatten Fri 15:45 ET). Every job is idempotent per slot. A gap of more than 10 minutes between ticks during a pilot session sends an ops alert.
+Vercel's plan has no 1-minute cron, so a GitHub Actions workflow (`.github/workflows/tick.yml`) calls `/api/jobs/tick` every minute for about 9.5 minutes and then starts the next run of itself (a `*/10` schedule is the second way to restart the chain). `tick` runs whatever is due; every job is idempotent per time slot, so a late or doubled call is harmless, and a slow job never delays the exit monitor. The chain stops after the pilot. It needs the repository secret `CRON_SECRET` (same value as on Vercel). An outside pinger such as cron-job.org can replace or back it up:
 ```bash
-curl -fsS "https://anchorline-news-pilot-project-81d9.vercel.app/api/jobs/tick?key=$CRON_SECRET"
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://anchorline-news-pilot.vercel.app/api/jobs/tick
 ```
-Use cron-job.org (free, 1-minute) with that URL. Each job also has its own route, e.g. `/api/jobs/news-ingest`.
+Each job also has its own route, e.g. `/api/jobs/news-ingest`.
 
 ## Environment
 See `.env.example`. Required to trade: `DATABASE_URL`, `ALPACA_KEY_ID`, `ALPACA_SECRET_KEY` (paper), `GEMINI_API_KEY`, `CRON_SECRET`. Email by OAuth: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, then open `/api/google/connect?key=$ADMIN_SECRET` once and sign in as the pilot mailbox (the refresh token is stored in Neon). Or by app password: `GMAIL_USER`, `GMAIL_APP_PASSWORD`. Optional: `SEC_USER_AGENT` (a contact string SEC requires), `OPS_EMAIL`. `ALPACA_BASE_URL` must be the paper URL or every job refuses to run. `RUN_MODE=dry` blocks order placement; set `RUN_MODE=live` for the pilot.
@@ -67,3 +153,4 @@ Entry day counts as trading day 1 (sell by 15:50 ET on day 3); long-only by defa
 - 2026-12-16 Dashboard stalls (a page or `/api/pilot` waiting 20-70 s, about once an hour, while the scheduler kept ticking): the Neon client had no timeout, and the root layout reads the pilot on every page, so one hung database request held the whole site. Dashboard reads (`getPilot`) now cut each try at 6 s and retry once (`readWithTimeout` in `lib/db.ts`, tested), log any read over 2 s as `slow dashboard read`, and if both tries fail show the last real numbers marked delayed instead of an empty dashboard. Writes and jobs are unchanged (a retried write could run twice).
 - 2026-12-16 Two ops alerts from the first trading day, both explained. (1) `intraday-scan` died on `duplicate key ... trades_pkey` at the open: the tick abandons a job after 45 s but the job keeps running, so a second scan started on top of the first (two ran together from 14:31 and 14:36 UTC; one lasted 10 minutes because Gemini and Alpaca calls stalled). The unique trade id stopped any second order, and the position, cash and daily limits held (the auditor showed 0 breaches), but the failed run was lost. Fixes: scans now take a database lock (`withScanLock`, using the `acquire_lock` function that had existed since the first migration but was never called), an entry run stops starting new candidates after 40 s and leaves the rest for the next run, and an insert that hits an existing trade id is skipped quietly. (2) `exit-monitor` failed once with `TypeError: fetch failed` (a network error to Alpaca, next run fine); Alpaca reads now retry once, orders are never re-sent.
 - 2026-12-16 Reasons now state the price actually paid. The reason is written before the order fills, so it quoted the limit price (TSLA: "at $379.93", filled at $378.52). When `syncOrders` records the fill it swaps the limit price in the text for the fill price (`reasonAtFill`, tested); text that quotes no price is unchanged. The eight trades of 15 Dec were corrected the same way once (six changed; ZIM filled at its limit and AVAV's text quotes no price).
+- 2026-12-16 Final-audit fixes: every Alpaca client_order_id now resolves to a trade page, including the random ids of the stop and target legs (they gave 404) and orders that never filled (a plain page says so); a scan gives entries only what is left of a 38 s budget so it ends inside the tick's 45 s deadline, and a job the tick gave up on that then finishes no longer keeps its "timed out" text; README rewritten to cover the brief's section 19 (problem, architecture and job table, sources, formulas, conditions, email rules, API examples, known limits) with the real state: two active news sources, SEC off, the GitHub Actions scheduler.
