@@ -18,9 +18,9 @@ export function guard(a: { out: DeepOut; text: string; symbols: string[]; validT
   const quotes = out.evidence_quotes.filter((q) => { const ok = quoteInText(q, a.text); if (!ok) notes.push(`quote not found: ${q.slice(0, 60)}`); return ok; });
   // Spec 6.2: a number whose quote is missing, or that does not parse from its quote, is dropped (never shown); the item stands or falls on its evidence quotes.
   const numbers = out.key_numbers.filter((k) => { const ok = Number.isFinite(k.value) && quoteInText(k.quote, a.text) && k.quote.replace(/,/g, "").includes(String(k.value).replace(/,/g, "")); if (!ok) notes.push(`number dropped: ${k.label}`); return ok; });
-  const inText = new RegExp(`\\b${out.ticker.replace(/[.]/g, "\\.")}\\b`).test(a.text);
+  const shapeOk = /^[A-Z][A-Z0-9.-]{0,9}$/.test(out.ticker), inText = shapeOk && a.validTickers.has(out.ticker) && new RegExp(`\\b${out.ticker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(a.text); // the ticker is model output: escape it fully, and only look it up once it is a real symbol
   const code =
-    !a.validTickers.has(out.ticker) || !(a.symbols.includes(out.ticker) || inText) ? "TICKER_UNVERIFIED"
+    !shapeOk || !a.validTickers.has(out.ticker) || !(a.symbols.includes(out.ticker) || inText) ? "TICKER_UNVERIFIED"
     : !out.sufficient ? (a.toolCalls >= 3 ? "INSUFFICIENT_AT_CAP" : "EVIDENCE_NOT_FOUND")
     : out.is_rumor_or_unconfirmed ? "RUMOUR_UNCONFIRMED"
     : out.is_rehash_of_older_news ? "STALE_REHASH"
