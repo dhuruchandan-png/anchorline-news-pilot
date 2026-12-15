@@ -67,7 +67,7 @@ export async function assessPending(db: Db, now = new Date(), limit = 30) {
   const batches: Item[][] = [], t0 = Date.now(); let budgetHit = false;
   for (let n = 0; n < items.length; n += 10) batches.push(items.slice(n, n + 10));
   await pool(batches, 4, async (batch) => { // four triage calls at a time: the scan has to read a busy hour of news inside one 60 s function
-    if (budgetHit) return;
+    if (budgetHit || Date.now() - t0 > 20000) return; // stop starting new calls so the scan ends well inside the tick's 45 s deadline; unread items stay pending for the next scan
     try {
       const r = await gemini(db, { purpose: "triage", system: PROMPTS.triage.system, contents: [{ role: "user", parts: [{ text: batch.map((i) => wrap({ ...i, body_text: "", summary: i.summary.slice(0, 400) })).join("\n") }] }], json: true });
       const arr = parseJson(r.text); if (!Array.isArray(arr)) throw new Error("triage answer is not a list");
@@ -85,7 +85,7 @@ export async function assessPending(db: Db, now = new Date(), limit = 30) {
     deepQueue.push(i);
   }
   await pool(deepQueue, 3, async (i) => {
-    if (Date.now() - t0 > 35000) return; // out of time: the item stays unassessed and the next scan reads it
+    if (Date.now() - t0 > 25000) return; // out of time (a deep read takes up to ~20 s): the item stays unassessed and the next scan reads it
     try {
       const { out, raw, toolCalls } = await deepRead(db, i), text = `${i.headline}\n${i.body_text || i.summary}`;
       const v = guard({ out, text, symbols: i.symbols, validTickers: valid, linkOk: i.link_ok === true, toolCalls, minMateriality: 3 });
