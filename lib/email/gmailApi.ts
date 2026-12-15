@@ -1,7 +1,7 @@
 import nodemailer from "nodemailer";
 import { createHmac } from "node:crypto";
 import { simpleParser } from "mailparser";
-import { pool, type Db } from "../pipeline/common";
+import type { Db } from "../pipeline/common";
 import { CONSTITUTION } from "../constitution";
 
 export const GMAIL_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.modify"];
@@ -47,15 +47,5 @@ export async function fetchUnread(db: Db) {
     out.push({ id: m.id, mail: await simpleParser(Buffer.from(g.raw, "base64url")) });
   }
   return out;
-}
-/** ONE-OFF: look each message up by its Message-ID and put the UNREAD label back. Idempotent. Remove after use. */
-export async function markUnreadByMessageId(db: Db, mids: string[]) {
-  let done = 0, missing = 0;
-  await pool(mids, 6, async (mid) => {
-    const id = mid.startsWith("gmail-") ? mid.slice(6) : (await gmail(db, "/messages?maxResults=1&q=" + encodeURIComponent(`rfc822msgid:${mid.replace(/^<|>$/g, "")}`))).messages?.[0]?.id;
-    if (!id) { missing++; return; }
-    await gmail(db, `/messages/${id}/modify`, { method: "POST", body: JSON.stringify({ addLabelIds: ["UNREAD"] }) }); done++;
-  });
-  return { total: mids.length, done, missing };
 }
 export const markRead = (db: Db, id: string) => gmail(db, `/messages/${id}/modify`, { method: "POST", body: JSON.stringify({ removeLabelIds: ["UNREAD"] }) });
