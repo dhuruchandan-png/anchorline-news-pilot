@@ -18,6 +18,7 @@ export function checkEntry(r: RiskInput) {
   const entryMax = c.max_position_pct - c.entry_buffer_pct;
   const cashAfter = a.cash - r.openBuyNotional - notional;
   const checks: Check[] = [
+    { name: "sane_numbers", ok: Number.isInteger(p.qty) && p.qty >= 1 && Number.isFinite(p.limitPrice) && p.limitPrice > 0 && Number.isFinite(a.equity) && a.equity > 0 && Number.isFinite(a.cash), value: `${p.qty} @ ${p.limitPrice}`, limit: "whole shares, positive finite prices" }, // bad data from an outside service must never become an order
     { name: "not_paused_no_kill", ok: !c.trading_paused && !r.killActive, value: String(c.trading_paused || r.killActive), limit: "false" },
     { name: "entry_window", ok: r.inEntryWindow, value: String(r.inEntryWindow), limit: "true" },
     { name: "entry_weight", ok: (notional / a.equity) * 100 <= entryMax + 1e-9, value: +((notional / a.equity) * 100).toFixed(2), limit: entryMax },

@@ -11,5 +11,5 @@ export function sizeEntry(a: { score: number; behind: boolean; equity: number; l
   if (tier === null) return { qty: 0, reason: "BELOW_THRESHOLD" as const };
   const half = a.gapPct >= 6 ? 0.5 : 1;
   const qty = Math.floor(((tier * half * a.entryMaxPct) / 100 * a.equity) / a.limitPrice);
-  return qty < 1 ? { qty: 0, reason: "SIZE_TOO_SMALL" as const } : { qty, reason: null };
+  return !Number.isFinite(qty) || qty < 1 ? { qty: 0, reason: "SIZE_TOO_SMALL" as const } : { qty, reason: null };
 }
