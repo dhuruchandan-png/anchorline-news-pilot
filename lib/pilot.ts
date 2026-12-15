@@ -17,6 +17,15 @@ export type NewsRow = [time: string, headline: string, src: string, kind: "trade
 /** Verdicts that stop a headline before each funnel stage. One list, used by the funnel count and by the headlines listed under it, so the two cannot drift apart. */
 export const NOT_ABOUT_A_STOCK = ["NOT_RELEVANT", "TICKER_UNVERIFIED", "AI_UNAVAILABLE"];
 export const NOT_SPECIFIC_OR_MATERIAL = [...NOT_ABOUT_A_STOCK, "LOW_MATERIALITY", "NO_SPECIFIC_EVENT", "NOT_SINGLE_STOCK"];
+/** Verdicts the entry planner writes after the score check, so the item had reached the threshold; an allow-list, so an unknown code never counts as passing. */
+export const REACHED_THRESHOLD = ["TRADED", "PLANNED", "ORDER_REJECTED", "ALREADY_HELD", "REENTRY_BLOCKED", "PRICED_IN", "PRICE_TOO_LOW", "SIZE_TOO_SMALL", "KILL_SWITCH", "CAP_EXCEEDED", "CASH_FLOOR", "DAILY_LIMIT", "MAX_OPEN_POSITIONS", "ILLIQUID", "TRADING_PAUSED", "OUTSIDE_ENTRY_WINDOW"];
+export const PASSED_RISK = ["TRADED", "PLANNED", "ORDER_REJECTED"];
+/** The six funnel counts from the number of headlines per final verdict (each headline ends with exactly one) and the number of trades Alpaca filled. */
+export function funnelFrom(counts: Record<string, number>, filled: number): [string, number][] {
+  const sum = (keep: (c: string) => boolean) => Object.entries(counts).reduce((a, [c, n]) => a + (keep(c) ? n : 0), 0);
+  return [["News items read", sum(() => true)], ["About a tradable US stock", sum((c) => !NOT_ABOUT_A_STOCK.includes(c))], ["Specific, material event", sum((c) => !NOT_SPECIFIC_OR_MATERIAL.includes(c))],
+    ["Score ≥ threshold", sum((c) => REACHED_THRESHOLD.includes(c))], ["Passed every risk check", sum((c) => PASSED_RISK.includes(c))], ["Filled at Alpaca", filled]];
+}
 export type CostRow = { d: string; news: number; reason: number; email: number };
 export type InboxRow = { t: string; from: string; check: "ok" | "warn" | "bad" | "none"; as: string; did: string; body: string; reply: string };
 export type ReportRow = { d: string; t: string; x: string; body: string };
@@ -33,7 +42,7 @@ export type Pilot = {
   labels: string[]; eq: number[]; spy: number[]; todayFrom: number; ticks: [number, string][]; todayTicks: [number, string][];
   trustLabels: string[]; trustTicks: [number, string][];
   cost: CostRow[]; budget: { perDay: number; todayUsd: number; totalUsd: number; calls: number; tokens: string; infraPerDay: number };
-  funnel: [string, number][]; news: NewsRow[]; why: [string, number][]; inbox: InboxRow[]; reports: ReportRow[]; jobs: JobRow[];
+  funnel: [string, number][]; news: NewsRow[]; newsTotal: number; why: [string, number][]; inbox: InboxRow[]; reports: ReportRow[]; jobs: JobRow[];
   conds: CondRow[]; consti: string[]; versions: [string, string][]; activity: [string, string][]; audit: [string, "ok" | "warnc" | "bad"][];
   families: Family[]; kill: { active: boolean; types: string[] }; breaches: number;
   pace: { state: "notstarted" | "onpace" | "behind"; expected: number; note: string };

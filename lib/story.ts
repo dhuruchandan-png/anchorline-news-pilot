@@ -1,4 +1,4 @@
-import { NOT_ABOUT_A_STOCK, NOT_SPECIFIC_OR_MATERIAL, derive, type Pilot, type Trade } from "./pilot";
+import { NOT_ABOUT_A_STOCK, NOT_SPECIFIC_OR_MATERIAL, PASSED_RISK, REACHED_THRESHOLD, derive, type Pilot, type Trade } from "./pilot";
 import { pct, sgnUsd, usd } from "./fmt";
 
 /** Everything a slide says in words is computed here from the same Pilot object the charts draw, so a title can never disagree with its chart. */
@@ -18,7 +18,7 @@ export function perDay(p: Pilot) {
 
 /** The headlines that reached funnel stage i (0 = all read … 5 = filled), newest first, from the stored verdicts. */
 export function stageNews(p: Pilot, i: number) {
-  return p.news.filter((n) => { const c = n[4].split(" · ")[0]; return i === 0 ? true : i === 1 ? !NOT_ABOUT_A_STOCK.includes(c) : i === 2 ? !NOT_SPECIFIC_OR_MATERIAL.includes(c) : n[3] === "traded"; }); // from stage 4 on, only what the entry planner scored and ordered
+  return p.news.filter((n) => { const c = n[4].split(" · ")[0]; return i === 0 ? true : i === 1 ? !NOT_ABOUT_A_STOCK.includes(c) : i === 2 ? !NOT_SPECIFIC_OR_MATERIAL.includes(c) : i === 3 ? REACHED_THRESHOLD.includes(c) : PASSED_RISK.includes(c); });
 }
 
 export const positionPct = (t: Trade, equity: number) => ((t.cur * t.qty) / equity) * 100;

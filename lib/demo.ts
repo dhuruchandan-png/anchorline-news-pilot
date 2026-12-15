@@ -50,7 +50,7 @@ Cost yesterday $1.06 (AI calls). Dashboard: https://<app>/karthik
     ticks: [[0, "Mon 14"], [D.STEPS_PER_DAY, "Tue 15"], [D.STEPS_PER_DAY * 2, "Wed 16"]], todayTicks: [[0, "20:00"], [2, "21:00"], [4, "22:00"], [6, "23:00"]],
     trustLabels: ["Start (prior)", "End of Mon session", "End of Tue session", "Now (Wed, live)"], trustTicks: [[0, "Start"], [1, "Mon"], [2, "Tue"], [3, "Now"]],
     cost: D.COST, budget: { perDay: 5, todayUsd: 0.56, totalUsd: tot, calls: 212, tokens: "≈ 0.41M tokens in · 0.06M out", infraPerDay: 0 },
-    funnel: D.FUNNEL, news: D.NEWS.map(([t, h, s, k, c]) => [`Wed ${t}`, h, s, k as "traded", c]), why: D.WHY,
+    funnel: D.FUNNEL, news: D.NEWS.map(([t, h, s, k, c]) => [`Wed ${t}`, h, s, k as "traded", c]), newsTotal: D.NEWS.length, why: D.WHY,
     inbox: D.INBOX.map((m) => ({ t: m.t, from: m.from, check: m.check as "ok", as: m.as, did: m.did, body: m.body, reply: m.reply })),
     reports: D.REPORTS.map(([d, t, x]) => ({ d, t, x, body: report })),
     jobs: D.JOBS, conds: D.CONDS as Pilot["conds"], consti: CONSTITUTION_CHIPS, versions: D.VERSIONS as [string, string][], activity: D.ACTIVITY,

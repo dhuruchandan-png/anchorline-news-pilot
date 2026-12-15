@@ -204,7 +204,7 @@ function NewsList() {
   return <>
     <div className="filters"><input type="search" aria-label="Search headlines" placeholder="Search headline or ticker" value={q} onChange={(e) => setQ(e.target.value)} />
       <select aria-label="Verdict" value={v} onChange={(e) => setV(e.target.value)}><option value="">All verdicts</option>{[...new Set(NEWS.map((n) => n[3]))].map((x) => <option key={x}>{x}</option>)}</select>
-      {newsWhy && <><Chip kind="warnc">Reason: {newsWhy}</Chip><button className="linkbtn small" onClick={() => setNewsWhy("")}>Clear ✕</button></>}<span className="muted small">{shown.length} of {NEWS.length}</span></div>
+      {newsWhy && <><Chip kind="warnc">Reason: {newsWhy}</Chip><button className="linkbtn small" onClick={() => setNewsWhy("")}>Clear ✕</button></>}<span className="muted small">{shown.length} of {NEWS.length}{p.newsTotal > NEWS.length && ` latest · ${p.newsTotal.toLocaleString("en-US")} read in all`}</span></div>
     {NEWS.length ? <div className="tblwrap"><table className="tbl small"><thead><tr><th>Time (IST)</th><th>Headline</th><th>Source</th><th>Verdict</th></tr></thead><tbody>
       {shown.slice(0, 150).map((n) => <tr key={n[0] + n[1]} style={{ cursor: "default" }}><td className="num small">{n[0]}</td><td>{n[1]}</td><td className="small">{srcName(n[2])}</td><td><Chip kind={n[3] === "traded" ? "ok" : n[3] === "queued" ? "wait" : n[3] === "context" ? "warnc" : "bad"}>{n[3]}</Chip><div className="mono muted" style={{ marginTop: 3 }}>{n[4]}</div></td></tr>)}</tbody></table>
       {!shown.length && <p className="muted" style={{ padding: 14, margin: 0 }}>No items match these filters.</p>}</div> : <Empty title="No news assessed yet">The feed fills as the news job runs every 5 minutes.</Empty>}

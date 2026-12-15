@@ -1,7 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { sql } from "./db";
 import { behindPace } from "./engine/score";
-import { CONSTITUTION_CHIPS, JOB_SCHEDULE, WHY_LABEL, type CondRow, type CostRow, type InboxRow, type JobRow, type LearnRow, type NewsRow, NOT_ABOUT_A_STOCK, NOT_SPECIFIC_OR_MATERIAL, type Pilot, type SourceRow, type Trade } from "./pilot";
+import { CONSTITUTION_CHIPS, JOB_SCHEDULE, WHY_LABEL, type CondRow, type CostRow, type InboxRow, type JobRow, type LearnRow, funnelFrom, type NewsRow, type Pilot, type SourceRow, type Trade } from "./pilot";
 
 type Row = Record<string, unknown>;
 const IST = "Asia/Kolkata", ET = "America/New_York", START = 100000;
@@ -33,7 +33,7 @@ const nearest = (ms: number[], t: number) => { if (!ms.length) return -1; let b 
 
 export async function getLivePilot(now = new Date()): Promise<Pilot> {
   const db = sql(), startIso = `${pilotStart()}T00:00:00-05:00`;
-  const [conds, snaps, trows, tu, srcs, td, na, ds, inbox, reps, costs, jobs, audit, kills, fams, outs] = await Promise.all([
+  const [conds, snaps, trows, tu, srcs, td, na, codes, inbox, reps, costs, jobs, audit, kills, fams, outs] = await Promise.all([
     db`select version, "values", diff, effective_from, applied_by, note from conditions order by version desc`,
     db`select ts, equity, cash, spy_price from equity_snapshots where mode='live' and ts >= ${startIso} order by ts`,
     db`select t.*, n.url as news_url, n.link_ok as news_link_ok, n.link_status as news_link_status, n.link_status as news_link_status, n.published_at as news_pub, n.headline as news_headline from trades t left join news_items n on n.id = t.news_id where t.mode='live' and t.status in ('open','closed') order by t.entry_filled_at nulls last`,
@@ -41,7 +41,7 @@ export async function getLivePilot(now = new Date()): Promise<Pilot> {
     db`select * from sources order by source_key`,
     db`select to_char(date,'YYYY-MM-DD') as d, source_key, trust from trust_daily order by date`,
     db`select a.verdict_code, a.created_at, a.ticker, i.headline, i.source_key from news_assessments a join news_items i on i.id = a.news_id where a.created_at >= now() - interval '3 days' order by a.created_at desc limit 300`,
-    db`select * from daily_stats order by date desc limit 1`,
+    db`select verdict_code, count(*)::int as n from news_assessments where created_at >= ${startIso} group by 1`, // exact counts for the whole pilot; the list above is only the latest 300
     db`select e.*, (select o.text_body from emails_out o where o.id = e.reply_email_id) as reply from emails_in e order by received_at desc limit 50`,
     db`select to_char(report_date,'Dy DD Mon') as d, sent_at, created_at, subject, text_body, status from emails_out where kind in ('report','final_report') order by created_at desc limit 10`,
     db`select to_char(created_at at time zone 'America/New_York','YYYY-MM-DD') as d, purpose, sum(cost_usd) as usd, sum(tokens_in) as tin, sum(tokens_out) as tout, count(*)::int as n from llm_calls group by 1,2 order by 1`,
@@ -119,11 +119,10 @@ export async function getLivePilot(now = new Date()): Promise<Pilot> {
 
   // news, funnel
   const kind = (c: string): NewsRow[3] => (c === "TRADED" || c === "PLANNED" ? "traded" : c === "MACRO_CONTEXT" ? "context" : c === "PASSED_GUARDS" ? "queued" /* passed every check, waiting for the entry planner at the open: not a rejection */ : "rejected");
-  const news: NewsRow[] = na.map((a) => /* all of the last 3 days (300 at most), so a click on a skip reason finds every item it counted */ [istShort(a.created_at), String(a.headline), String(a.source_key), kind(String(a.verdict_code)), `${a.verdict_code}${a.ticker ? ` · ${a.ticker}` : ""}`]);
-  const whyMap = new Map<string, number>(); na.forEach((a) => { if (kind(String(a.verdict_code)) === "rejected") { const l = WHY_LABEL[String(a.verdict_code)] ?? String(a.verdict_code); whyMap.set(l, (whyMap.get(l) ?? 0) + 1); } });
-  const f = ds[0] ?? {};
-  const vc = (c: unknown) => String(c), rel = na.filter((a) => !NOT_ABOUT_A_STOCK.includes(vc(a.verdict_code))).length, spec = na.filter((a) => !NOT_SPECIFIC_OR_MATERIAL.includes(vc(a.verdict_code))).length; // before the daily stats row exists, count straight from the assessments
-  const funnel: [string, number][] = [["News items read", Math.max(num(f.news_read), na.length)], ["About a tradable US stock", Math.max(num(f.relevant), rel)], ["Specific, material event", Math.max(num(f.specific), spec)], ["Score ≥ threshold", num(f.above_threshold)], ["Passed every risk check", num(f.passed_risk)], ["Filled at Alpaca", num(f.filled)]];
+  const news: NewsRow[] = na.map((a) => /* the latest 300 of the last 3 days; the funnel and skip-reason counts below come from a separate exact count */ [istShort(a.created_at), String(a.headline), String(a.source_key), kind(String(a.verdict_code)), `${a.verdict_code}${a.ticker ? ` · ${a.ticker}` : ""}`]);
+  const counts: Record<string, number> = Object.fromEntries(codes.map((r) => [String(r.verdict_code), num(r.n)]));
+  const whyMap = new Map<string, number>(); Object.entries(counts).forEach(([c, n]) => { if (kind(c) === "rejected") { const l = WHY_LABEL[c] ?? c; whyMap.set(l, (whyMap.get(l) ?? 0) + n); } });
+  const funnel = funnelFrom(counts, trows.length), newsTotal = funnel[0][1];
 
   // email
   const inboxRows: InboxRow[] = inbox.map((e) => {
@@ -159,7 +158,7 @@ export async function getLivePilot(now = new Date()): Promise<Pilot> {
     dayStartEquity: tf > 0 ? eq[tf - 1] : START, dayStartLabel: tf > 0 ? formatInTimeZone(dt(snaps[tf - 1].ts), ET, "EEE") : "the start", todayBought: trades.filter((t) => etDay(t.entryTs) === today).length, todaySold: closed.filter((t) => trows.find((r) => r.id === t.id)?.exit_filled_at && etDay(trows.find((r) => r.id === t.id)!.exit_filled_at) === today).length,
     trades, sources, learn, labels, eq, spy, todayFrom: tf, ticks, todayTicks, trustLabels, trustTicks: trustLabels.map((l, i) => [i, l.split(" ").slice(0, 2).join(" ").replace("(prior)", "")] as [number, string]),
     cost: [...byDay.values()].slice(-7), budget: { perDay: num(process.env.LLM_DAILY_BUDGET_USD, 5), todayUsd: todayUsd + infra, totalUsd: total, calls, tokens: calls ? `≈ ${m(tin)} tokens in · ${m(tout)} out` : "no AI calls yet", infraPerDay: infra },
-    funnel, news, why: [...whyMap.entries()].sort((a, b) => b[1] - a[1]), inbox: inboxRows, reports, jobs: jobRows, conds: condRows, consti: CONSTITUTION_CHIPS,
+    funnel, news, newsTotal, why: [...whyMap.entries()].sort((a, b) => b[1] - a[1]), inbox: inboxRows, reports, jobs: jobRows, conds: condRows, consti: CONSTITUTION_CHIPS,
     versions: conds.map((c): [string, string] => [`v${c.version} · ${istFull(c.effective_from)} IST`, String(c.note ?? c.applied_by ?? "")]), activity, audit: auditRows,
     families: fams.map((x) => ({ slug: String(x.slug), name: String(x.name), share: num(x.share), illustrative: x.illustrative !== false })), kill: { active: kills.length > 0, types: kills.map((k) => String(k.type)) }, breaches,
     pace: phase === "before" ? { state: "notstarted", expected, note: "The pilot starts Mon 14 Dec at 20:00 IST." } : { state: behind ? "behind" : "onpace", expected, note: behind ? "Behind pace: items scoring 0.50–0.62 may trade at the smallest size." : "Threshold stays at 0.62 while on pace." },
@@ -170,7 +169,7 @@ export async function getLivePilot(now = new Date()): Promise<Pilot> {
 export const emptyLivePilot = (delayed = true): Pilot => ({
   mode: "live", delayed, asOf: new Date().toISOString(), phase: "before", START, EQUITY: START, CASH: START, CAP: 10, conditionsVersion: 1, conditionsSince: "—", lastChange: "Pilot rules from the brief",
   dayStartEquity: START, dayStartLabel: "the start", todayBought: 0, todaySold: 0, trades: [], sources: [], learn: [], labels: [], eq: [], spy: [], todayFrom: 0, ticks: [], todayTicks: [], trustLabels: [], trustTicks: [],
-  cost: [], budget: { perDay: 5, todayUsd: 0, totalUsd: 0, calls: 0, tokens: "no AI calls yet", infraPerDay: 0 }, funnel: [], news: [], why: [], inbox: [], reports: [], jobs: [], conds: [], consti: CONSTITUTION_CHIPS, versions: [], activity: [], audit: [],
+  cost: [], budget: { perDay: 5, todayUsd: 0, totalUsd: 0, calls: 0, tokens: "no AI calls yet", infraPerDay: 0 }, funnel: [], news: [], newsTotal: 0, why: [], inbox: [], reports: [], jobs: [], conds: [], consti: CONSTITUTION_CHIPS, versions: [], activity: [], audit: [],
   families: Array.from({ length: 14 }, (_, i) => ({ slug: `family-${String(i + 1).padStart(2, "0")}`, name: `Family ${String(i + 1).padStart(2, "0")}`, share: 1 / 14, illustrative: true })), kill: { active: false, types: [] }, breaches: 0,
   pace: { state: "notstarted", expected: 0, note: "The pilot starts Mon 14 Dec at 20:00 IST." },
 });

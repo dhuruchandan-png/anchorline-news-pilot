@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { demoPilot } from "../lib/demo";
 import { emptyLivePilot } from "../lib/live";
-import { derive } from "../lib/pilot";
+import { derive, funnelFrom } from "../lib/pilot";
 import { perDay, returns, stageNews, titles } from "../lib/story";
+
+describe("funnel counts", () => {
+  it("counts every headline once, from its final verdict, and never lets a later stage exceed an earlier one", () => {
+    const f = funnelFrom({ NOT_RELEVANT: 60, TICKER_UNVERIFIED: 10, LOW_MATERIALITY: 100, NO_SPECIFIC_EVENT: 5, PASSED_GUARDS: 8, BELOW_THRESHOLD: 4, BEARISH_NO_POSITION: 3, PRICED_IN: 2, CAP_EXCEEDED: 1, TRADED: 6, ORDER_REJECTED: 1 }, 5);
+    expect(f.map((x) => x[1])).toEqual([200, 130, 25, 10, 7, 5]);
+    for (let i = 1; i < f.length; i++) expect(f[i][1]).toBeLessThanOrEqual(f[i - 1][1]);
+  });
+  it("an unknown verdict code is read but never counted as passing a check", () => {
+    expect(funnelFrom({ SOMETHING_NEW: 3 }, 0).map((x) => x[1])).toEqual([3, 3, 3, 0, 0, 0]);
+  });
+  it("an empty pilot is six zeros", () => { expect(funnelFrom({}, 0).map((x) => x[1])).toEqual([0, 0, 0, 0, 0, 0]); });
+});
 
 describe("deck titles agree with the data they sit above", () => {
   it("an empty live pilot says it is waiting and never shows NaN or undefined", () => {
