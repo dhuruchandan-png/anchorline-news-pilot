@@ -21,6 +21,14 @@ async function spyNear(db: Db, ts: string) {
 }
 
 /** Pull every Alpaca order since the pilot began, mirror it into `orders`, and move trades through pending → open → closed. */
+/** The reason is written before the order fills, so it quotes the limit price. When the fill is known it must say what happened: the limit price in the text becomes the price actually paid. Text without the limit price is left as it is. */
+export function reasonAtFill(text: string, limit: number, fill: number): string {
+  if (!(limit > 0) || !(fill > 0)) return text;
+  const plain = (n: number) => `$${n.toFixed(2)}`, grouped = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (plain(limit) === plain(fill)) return text;
+  return text.split(plain(limit)).join(plain(fill)).split(grouped(limit)).join(grouped(fill));
+}
+
 export async function syncOrders(db: Db) {
   const a = alpaca(), { start } = PILOT(), { c } = await loadConditions(db);
   const all = await a.orders("all", `${start}T00:00:00Z`);
@@ -40,7 +48,7 @@ export async function syncOrders(db: Db) {
     if (kind === "entry" && t.status === "pending" && (o.status === "filled" || (["canceled", "expired"].includes(o.status) && heldQty > 0))) {
       o.filled_at = o.filled_at ?? new Date().toISOString();
       const day = etDate(new Date(o.filled_at)), due = etAt(addTradingDays(day, c.max_hold_trading_days), c.timing.time_exit_et);
-      await db`update trades set status='open', entry_filled_at=${o.filled_at}, entry_avg_price=${o.filled_avg_price}, qty=${o.filled_qty}, exit_due_at=${due.toISOString()}, updated_at=now() where id=${tradeId}`; opened++;
+      await db`update trades set status='open', entry_filled_at=${o.filled_at}, entry_avg_price=${o.filled_avg_price}, qty=${o.filled_qty}, exit_due_at=${due.toISOString()}, reason_text=${reasonAtFill(String(t.reason_text ?? ""), Number(t.entry_limit), Number(o.filled_avg_price))}, updated_at=now() where id=${tradeId}`; opened++;
     } else if (kind === "entry" && ["canceled", "expired", "rejected"].includes(o.status) && t.status === "pending") { // nothing filled
       await db`update trades set status='cancelled', exit_reason_code='ENTRY_NOT_FILLED', updated_at=now() where id=${tradeId}`; cancelled++;
     } else if (kind !== "entry" && o.side === "sell" && o.status === "filled" && t.status === "open") {

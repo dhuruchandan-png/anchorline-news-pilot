@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { auditChecks } from "../lib/pipeline/auditor";
 import { remainingSessions } from "../lib/pipeline/entries";
-import { closeMath, exitReason } from "../lib/pipeline/monitor";
+import { closeMath, exitReason, reasonAtFill } from "../lib/pipeline/monitor";
 import type { AlpacaOrder } from "../lib/alpaca/client";
 
 const o = (type: string) => ({ type }) as AlpacaOrder;
@@ -34,4 +34,20 @@ describe("auditor", () => {
 describe("pace", () => {
   it("counts Friday as half a session", () => expect(remainingSessions(new Date("2026-12-14T15:00:00Z"), "2026-12-18")).toBe(4.5));
   it("is half a session on the last day", () => expect(remainingSessions(new Date("2026-12-18T15:00:00Z"), "2026-12-18")).toBe(0.5));
+});
+
+describe("reasonAtFill", () => {
+  const text = "Bought 13 shares of TSLA at $379.93 (4.9% of the portfolio). Exit plan: stop $350.01, target $429.80.";
+  it("replaces the limit price with the price actually paid, and nothing else", () => {
+    expect(reasonAtFill(text, 379.93, 378.515385)).toBe("Bought 13 shares of TSLA at $378.52 (4.9% of the portfolio). Exit plan: stop $350.01, target $429.80.");
+  });
+  it("leaves text alone when the fill equals the limit, the text quotes no price, or a price is missing", () => {
+    expect(reasonAtFill(text, 379.93, 379.93)).toBe(text);
+    expect(reasonAtFill("A position was taken after the news.", 130.48, 130.42)).toBe("A position was taken after the news.");
+    expect(reasonAtFill(text, 379.93, 0)).toBe(text); expect(reasonAtFill(text, NaN, 378)).toBe(text);
+  });
+  it("handles a thousands separator and does not touch a longer number that contains the price", () => {
+    expect(reasonAtFill("Bought 2 at $1,234.50.", 1234.5, 1231)).toBe("Bought 2 at $1,231.00.");
+    expect(reasonAtFill("Market cap $3,379.93 billion, bought at $379.93.", 379.93, 378)).toBe("Market cap $3,379.93 billion, bought at $378.00.");
+  });
 });
