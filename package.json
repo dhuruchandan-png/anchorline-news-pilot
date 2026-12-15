@@ -9,7 +9,8 @@
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "replay": "tsx scripts/replay.ts"
+    "replay": "tsx scripts/replay.ts",
+    "email-eval": "tsx scripts/email-eval.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

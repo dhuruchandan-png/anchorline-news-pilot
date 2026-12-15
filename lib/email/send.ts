@@ -12,7 +12,7 @@ export async function sendMail(db: Db, m: { kind: string; to: string; subject: s
   const tx = oauth ? null : nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user, pass } });
   for (let i = 0; i < 2; i++) {
     try {
-      const r = tx ? await tx.sendMail({ from: user, to: m.to, subject: m.subject, text: m.text, ...(m.inReplyTo ? { inReplyTo: m.inReplyTo, references: m.inReplyTo } : {}) }) : await sendViaApi(db, m);
+      const r = tx ? await tx.sendMail({ from: user, headers: { "Auto-Submitted": "auto-generated" }, to: m.to, subject: m.subject, text: m.text, ...(m.inReplyTo ? { inReplyTo: m.inReplyTo, references: m.inReplyTo } : {}) }) : await sendViaApi(db, m);
       await db`update emails_out set status='sent', sent_at=now(), message_id=${r.messageId}, error=null where id=${id}`; return { id, status: "sent" as const };
     } catch (e) { console.error("smtp send failed", i + 1, e); await db`update emails_out set status='failed', error=${String(e).slice(0, 300)} where id=${id}`; }
   }

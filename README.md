@@ -47,3 +47,4 @@ Entry day counts as trading day 1 (sell by 15:50 ET on day 3); long-only by defa
 
 ## Changelog
 - 2026-12-15 Email hardening: a sender counts as verified only on dmarc=pass or a DKIM pass for the sender's own domain (spec 10.2; SPF alone no longer counts); every change needs a quote found in the email; quoted reply history and own, no-reply and auto-generated mail are ignored; a fixed-pattern reader answers when the AI is down; one bad email can no longer block the inbox; field names such as `constructor` are refused instead of crashing. 159 tests including property tests with hostile input.
+- 2026-12-15 Inbox: an unclear email from the authorised sender now gets a short reply instead of silence; every outgoing mail carries `Auto-Submitted: auto-generated` so other robots do not answer it; at most 20 replies an hour (loop breaker). `npm run email-eval` runs 20 hostile emails through the real model and checks the code kept every rule (sends nothing). 175 tests.

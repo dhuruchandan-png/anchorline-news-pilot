@@ -29,7 +29,7 @@ async function gmail(db: Db, path: string, init: RequestInit = {}) {
 
 export async function sendViaApi(db: Db, m: { to: string; subject: string; text: string; inReplyTo?: string }) {
   const { account } = await accessToken(db);
-  const raw = (await nodemailer.createTransport({ streamTransport: true, buffer: true }).sendMail({ from: account, to: m.to, subject: m.subject, text: m.text, ...(m.inReplyTo ? { inReplyTo: m.inReplyTo, references: m.inReplyTo } : {}) })) as unknown as { message: Buffer; messageId: string };
+  const raw = (await nodemailer.createTransport({ streamTransport: true, buffer: true }).sendMail({ from: account, headers: { "Auto-Submitted": "auto-generated" }, to: m.to, subject: m.subject, text: m.text, ...(m.inReplyTo ? { inReplyTo: m.inReplyTo, references: m.inReplyTo } : {}) })) as unknown as { message: Buffer; messageId: string };
   await gmail(db, "/messages/send", { method: "POST", body: JSON.stringify({ raw: raw.message.toString("base64url") }) });
   return { messageId: raw.messageId };
 }

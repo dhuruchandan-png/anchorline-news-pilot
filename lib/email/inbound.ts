@@ -62,8 +62,12 @@ export async function handleEmail(db: Db, m: { messageId: string; from: string; 
   try { parsed = await classify(db, m.subject, body); }
   catch (e) { console.error("email classify failed, using the fixed-pattern reader", e); aiDown = true; const fb = fallbackParse(`${m.subject}\n${body}`); parsed = { intent: fb.intent, changes: fb.changes as unknown[], summary: fb.summary, command: fb.command ? { action: fb.command.action, symbol: null } : null }; }
   const note = aiDown ? "The AI reader was unavailable, so this was read with fixed patterns. " : "";
-  const reply = async (text: string) => { const r = await sendMail(db, { kind: "reply", to: CONSTITUTION.reportAlwaysTo, subject: `Re: ${m.subject}`.slice(0, 120), text: note + text, inReplyTo: m.messageId }); if (r.id) await db`update emails_in set reply_email_id=${r.id} where id=${id}`; };
+  const reply = async (text: string) => {
+    const recent = await db`select count(*)::int as n from emails_out where kind='reply' and created_at > now() - interval '1 hour'`; // loop breaker: two machines answering each other would otherwise run until the quota is gone
+    if (Number(recent[0]?.n ?? 0) >= 20) { console.error("email reply suppressed: 20 replies in the last hour"); await db`update emails_in set action_taken = action_taken || ' (reply suppressed: reply limit)' where id=${id}`; return; }
+    const r = await sendMail(db, { kind: "reply", to: CONSTITUTION.reportAlwaysTo, subject: `Re: ${m.subject}`.slice(0, 120), text: note + text, inReplyTo: m.messageId }); if (r.id) await db`update emails_in set reply_email_id=${r.id} where id=${id}`; };
   if (aiDown && parsed.intent === "other") { await db`update emails_in set intent='other', status='needs_review', action_taken='AI unavailable, nothing understood, nothing applied' where id=${id}`; if (status !== "other") await reply("I could not read this email automatically and nothing was applied. Please resend it in one line, for example: No single stock above 8%."); return "ai_unavailable"; }
+  if (parsed.intent === "other" && status !== "other" && body.trim()) { await upd("other", "no change found"); await reply("I did not find a rule change, a question or a close command in this email, so nothing was changed. Example: \"No single stock above 8%\", \"Pause trading\" or \"Close all positions\"."); return "other"; }
   if (parsed.intent === "acknowledgement" || parsed.intent === "other") { await upd(parsed.intent, "no action"); return parsed.intent; }
   if (status === "other") { // unknown sender: never applied; one notice to the authorised address
     await upd(parsed.intent, "not applied: sender not authorised");
