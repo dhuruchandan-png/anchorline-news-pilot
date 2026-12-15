@@ -9,6 +9,11 @@ describe("evening report", () => {
     expect(subject(base)).toMatch(/quiet day: no trades/);
     const b = body(base); expect(b).toContain("Read 214 items; 9 reached scoring; none passed."); expect(b).toContain("RUMOUR_UNCONFIRMED");
   });
+  it("a late report leads with why, says so in the subject, and shows no candidate list", () => {
+    const r = { ...base, late: "Sent late, on Tue 15 Dec 12:00 IST. The scheduler was not running.", tonight: ["XYZ: something"], first: false };
+    expect(subject(r)).toMatch(/sent late$/); const b = body(r);
+    expect(b.startsWith("Sent late, on Tue 15 Dec 12:00 IST.")).toBe(true); expect(b).toContain("PACE"); expect(b).not.toContain("XYZ"); expect(b).not.toContain("TONIGHT");
+  });
   it("lists sold and bought with links and the sell-by day", () => {
     const r = { ...base, bought: [t({})], sold: [t({ symbol: "NOVA", pnl: 640, ret: 8, exitNote: "target hit" })] };
     expect(subject(r)).toMatch(/1 bought, 1 sold/);
