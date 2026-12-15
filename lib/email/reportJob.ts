@@ -1,14 +1,14 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { getLivePilot } from "../live";
 import { PILOT, type Db } from "../pipeline/common";
-import { etDate } from "../time";
+import { etDate, tradingDayNumber } from "../time";
 import { body, subject, type RIn, type RTrade } from "./report";
 import { reportRecipients, sendMail } from "./send";
 
-const toR = (r: Record<string, unknown>, day: number, hold: number): RTrade => ({
+const toR = (r: Record<string, unknown>, now: Date, hold: number): RTrade => ({
   symbol: String(r.symbol), qty: Number(r.qty), entry: Number(r.entry_avg_price ?? r.entry_limit), weightPct: Number(r.weight_target_pct ?? 0), reason: String(r.reason_text ?? ""), headline: String(r.headline ?? ""), source: String(r.primary_source_key ?? ""), url: String(r.url ?? ""),
   pnl: r.pnl_usd == null ? null : Number(r.pnl_usd), ret: r.return_pct == null ? null : Number(r.return_pct), exitNote: r.exit_reason_text ? String(r.exit_reason_text) : null,
-  dueLabel: r.exit_due_at ? formatInTimeZone(new Date(r.exit_due_at as string), "America/New_York", "EEE d MMM") : "n/a", day, holdDays: hold, pct: r.last_price && r.entry_avg_price ? (Number(r.last_price) / Number(r.entry_avg_price) - 1) * 100 : null,
+  dueLabel: r.exit_due_at ? formatInTimeZone(new Date(r.exit_due_at as string), "America/New_York", "EEE d MMM") : "n/a", day: r.entry_filled_at ? tradingDayNumber(etDate(new Date(r.entry_filled_at as string)), etDate(now)) : 1, holdDays: hold, pct: r.last_price && r.entry_avg_price ? (Number(r.last_price) / Number(r.entry_avg_price) - 1) * 100 : null,
 });
 
 /** Evening report (or the final report). Exactly once per date: the outbox's unique index makes a second call a no-op. */
@@ -18,9 +18,9 @@ export async function buildAndSendReport(db: Db, now = new Date(), kind: "report
   const since = last?.sent_at ? new Date(last.sent_at as string) : new Date(`${start}T00:00:00-05:00`);
   const rows = await db`select t.*, n.headline, n.url from trades t left join news_items n on n.id = t.news_id where t.mode='live' and t.status in ('open','closed')`;
   const hold = Number((await db`select "values"->>'max_hold_trading_days' h from conditions order by version desc limit 1`)[0].h);
-  const bought = rows.filter((r) => r.entry_filled_at && new Date(r.entry_filled_at as string) > since).map((r) => toR(r, 1, hold));
-  const sold = rows.filter((r) => r.exit_filled_at && new Date(r.exit_filled_at as string) > since).map((r) => toR(r, 1, hold));
-  const stillOpen = rows.filter((r) => r.status === "open" && !(r.entry_filled_at && new Date(r.entry_filled_at as string) > since)).map((r) => toR(r, 2, hold));
+  const bought = rows.filter((r) => r.entry_filled_at && new Date(r.entry_filled_at as string) > since).map((r) => toR(r, now, hold));
+  const sold = rows.filter((r) => r.exit_filled_at && new Date(r.exit_filled_at as string) > since).map((r) => toR(r, now, hold));
+  const stillOpen = rows.filter((r) => r.status === "open" && !(r.entry_filled_at && new Date(r.entry_filled_at as string) > since)).map((r) => toR(r, now, hold));
   const verdicts = await db`select verdict_code, count(*)::int n from news_assessments where created_at > ${since.toISOString()} group by 1 order by 2 desc`;
   const top = await db`select i.headline, a.verdict_code from news_assessments a join news_items i on i.id=a.news_id where a.created_at > ${since.toISOString()} and a.score is not null and a.verdict_code not in ('TRADED','PASSED_GUARDS') order by a.score desc limit 3`;
   const learn = p.learn.slice(0, 3).map((u) => `${u.srcShort} trust ${u.before.toFixed(2)} → ${u.after.toFixed(2)} (${u.ticker} ${u.excess > 0 ? "beat" : "trailed"} SPY)`);

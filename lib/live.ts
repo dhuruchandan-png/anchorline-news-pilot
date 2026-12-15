@@ -94,7 +94,7 @@ export async function getLivePilot(now = new Date()): Promise<Pilot> {
     const rc = Array.isArray(r.risk_checks) ? (r.risk_checks as { name: string; ok: boolean; value: unknown; limit: unknown }[]) : [];
     return {
       id: String(r.id), ticker: String(r.symbol), company: String(r.company ?? r.symbol), event: String(r.news_headline ?? r.event_type ?? ""), etype: category(r.event_type), src: String(r.primary_source_key ?? ""),
-      status: open ? "open" : "closed", open, qty, px, cur: cur_, pnl, pct, spy: spyR, excess: open ? pct : num(r.excess_pct, pct - spyR), weight: (px * qty) / START * 100,
+      status: open ? "open" : "closed", open, qty, px, cur: cur_, pnl, pct, spy: spyR, excess: open ? pct : num(r.excess_pct, pct - spyR), weight: (px * qty) / (eq[nearest(ms, et)] ?? START) * 100, /* share of the portfolio when it was bought */
       entryTs: et, entryT: istShort(r.entry_filled_at), entryET: etFull(r.entry_filled_at), exitT: xt ? istShort(r.exit_filled_at) : null, exitET: xt ? etFull(r.exit_filled_at) : null, xpx: open ? null : cur_,
       exitNote: String(r.exit_reason_text ?? r.exit_reason_code ?? (open && r.exit_due_at ? `Open · sell by ${etFull(r.exit_due_at)}` : "")),
       entryLimit: num(r.entry_limit), stop: num(r.stop_price), target: num(r.target_price), entryMaxPct: entryMax.get(num(r.conditions_version)) ?? cap, conditionsVersion: num(r.conditions_version, 1),

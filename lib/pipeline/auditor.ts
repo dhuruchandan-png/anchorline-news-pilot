@@ -1,5 +1,6 @@
 import { alpaca } from "../alpaca/client";
 import { loadConditions, type Db } from "./common";
+import { syncOrders } from "./monitor";
 
 export type AuditIn = { equity: number; cash: number; multiplier: number; cap: number; floorPct: number; positions: { symbol: string; marketValue: number }[]; dbOpen: string[]; overdue: string[]; unexplained: string[]; badLinks: number; cited: number };
 /** Pure: every check the independent auditor makes. Inputs come from Alpaca, not from the app's own bookkeeping. */
@@ -17,13 +18,14 @@ export function auditChecks(i: AuditIn): { name: string; ok: boolean; summary: s
 }
 
 export async function audit(db: Db, now = new Date()) {
+  await syncOrders(db).catch((e) => console.error("sync before audit failed", e)); // book fills first, so a fill from the last seconds is not read as a mismatch
   const a = alpaca(), { c } = await loadConditions(db), [acct, pos, orders] = await Promise.all([a.account(), a.positions(), a.orders("all", new Date(now.getTime() - 7 * 864e5).toISOString())]);
   const trades = await db`select t.id, t.symbol, t.status, t.exit_due_at, t.reason_text, i.link_ok, i.url from trades t left join news_items i on i.id = t.news_id where t.mode='live' and t.status in ('open','pending','closed')`;
   const explained = new Set(trades.filter((t) => t.reason_text && t.url).map((t) => String(t.id)));
   const unexplained = orders.filter((o) => !explained.has(/^(ANC-\d{8}-[A-Z.]+)-/.exec(o.client_order_id)?.[1] ?? "")).map((o) => o.client_order_id || o.id);
   const res = auditChecks({
     equity: Number(acct.equity), cash: Number(acct.cash), multiplier: Number(acct.multiplier), cap: c.max_position_pct, floorPct: c.min_cash_pct,
-    positions: pos.map((p) => ({ symbol: p.symbol, marketValue: Number(p.market_value) })), dbOpen: trades.filter((t) => t.status === "open").map((t) => String(t.symbol)),
+    positions: pos.map((p) => ({ symbol: p.symbol, marketValue: Number(p.market_value) })), dbOpen: trades.filter((t) => t.status === "open" || (t.status === "pending" && pos.some((p) => p.symbol === t.symbol))).map((t) => String(t.symbol)),
     overdue: trades.filter((t) => t.status === "open" && t.exit_due_at && new Date(t.exit_due_at).getTime() + 30 * 60000 < now.getTime()).map((t) => String(t.symbol)),
     unexplained, badLinks: trades.filter((t) => t.link_ok === false).length, cited: trades.length,
   });

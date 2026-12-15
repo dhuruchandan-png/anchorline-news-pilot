@@ -13,6 +13,12 @@ export function inEntryWindow(d: Date, t: { entry_start_et: string; last_entry_e
   const last = etDate(d) === finalDay ? t.last_entry_et_final_day : t.last_entry_et;
   return regularSession(d) && etMinutes(d) >= toMin(t.entry_start_et) && etMinutes(d) <= toMin(last);
 }
+/** The inverse: which trading day `today` is for a position entered on `entryDate` (entry day = 1). */
+export function tradingDayNumber(entryDate: string, today: string, holidays: string[] = []): number {
+  let n = 1, d = entryDate;
+  while (d < today) { d = new Date(new Date(`${d}T12:00:00Z`).getTime() + 864e5).toISOString().slice(0, 10); const dow = new Date(`${d}T12:00:00Z`).getUTCDay(); if (dow !== 0 && dow !== 6 && !holidays.includes(d)) n++; }
+  return n;
+}
 /** Trading days from `from` (day 1 = entry day) → the date of day `n`, skipping weekends (holidays: pass them in). */
 export function addTradingDays(fromDate: string, n: number, holidays: string[] = []): string {
   let d = new Date(`${fromDate}T12:00:00Z`), left = n - 1;

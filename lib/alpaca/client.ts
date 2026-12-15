@@ -21,6 +21,8 @@ export function alpaca(env: Record<string, string | undefined> = process.env, f:
     assets: () => call<{ symbol: string; tradable: boolean; exchange: string; status: string }[]>(base, "/v2/assets" + qs({ status: "active", asset_class: "us_equity" })),
     orders: (status: "open" | "closed" | "all", after?: string) => call<AlpacaOrder[]>(base, "/v2/orders" + qs({ status, limit: 500, direction: "desc", after, nested: "true" })),
     order: (id: string) => call<AlpacaOrder>(base, `/v2/orders/${id}?nested=true`),
+    /** After an ambiguous failure (timeout) this says whether the order exists at Alpaca. null = it does not. */
+    orderByClientId: (clientId: string) => call<AlpacaOrder>(base, `/v2/orders:by_client_order_id?client_order_id=${encodeURIComponent(clientId)}`).catch((e) => { if (/→ 404/.test(String(e))) return null; throw e; }),
     /** Entry as a day-limit bracket (stop + target). Alpaca rejects a repeated client_order_id, so retries are safe. */
     bracket: (o: { symbol: string; qty: number; limit: number; stop: number; target: number; clientId: string }) => call<AlpacaOrder>(base, "/v2/orders", { method: "POST", body: JSON.stringify({ symbol: o.symbol, qty: String(o.qty), side: "buy", type: "limit", time_in_force: "day", limit_price: o.limit.toFixed(2), order_class: "bracket", take_profit: { limit_price: o.target.toFixed(2) }, stop_loss: { stop_price: o.stop.toFixed(2) }, client_order_id: o.clientId }) }),
     /** Re-placed exit legs when the bracket legs expired: OCO sell with stop and target. */

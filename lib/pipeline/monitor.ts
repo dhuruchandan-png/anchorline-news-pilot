@@ -29,17 +29,19 @@ export async function syncOrders(db: Db) {
   for (const o of flat) {
     const m = /^(ANC-\d{8}-[A-Z.]+)-(E|X|F|N|OCO|T1)$/.exec(o.client_order_id);
     const parent = all.find((p) => p.legs?.some((l) => l.id === o.id));
-    const tradeId = m ? m[1] : parent ? /^(ANC-\d{8}-[A-Z.]+)-E$/.exec(parent.client_order_id)?.[1] : null;
+    const tradeId = m ? m[1] : parent ? /^(ANC-\d{8}-[A-Z.]+)-(?:E|OCO)$/.exec(parent.client_order_id)?.[1] : null; // legs of a re-placed OCO belong to their trade too
     if (!tradeId) continue; // not ours: the auditor flags unexplained orders
     const kind = m ? (m[2] === "E" ? "entry" : m[2] === "OCO" ? "oco" : "exit") : o.type === "stop" ? "stop" : "target";
     await db`insert into orders(alpaca_order_id, client_order_id, trade_id, kind, side, qty, type, limit_price, stop_price, status, filled_qty, filled_avg_price, submitted_at, filled_at, raw, updated_at)
       values (${o.id}, ${o.client_order_id}, ${tradeId}, ${kind}, ${o.side}, ${o.qty}, ${o.type}, ${o.limit_price}, ${o.stop_price}, ${o.status}, ${o.filled_qty}, ${o.filled_avg_price}, ${o.submitted_at}, ${o.filled_at}, ${JSON.stringify(o)}::jsonb, now())
       on conflict (alpaca_order_id) do update set status=excluded.status, filled_qty=excluded.filled_qty, filled_avg_price=excluded.filled_avg_price, filled_at=excluded.filled_at, raw=excluded.raw, updated_at=now()`;
     const t = (await db`select * from trades where id = ${tradeId}`)[0]; if (!t) continue;
-    if (kind === "entry" && o.status === "filled" && t.status === "pending") {
-      const day = etDate(new Date(o.filled_at!)), due = etAt(addTradingDays(day, c.max_hold_trading_days), c.timing.time_exit_et);
+    const heldQty = Number(o.filled_qty ?? 0); // a limit order that part-filled and then expired still leaves those shares in the account: they are a position
+    if (kind === "entry" && t.status === "pending" && (o.status === "filled" || (["canceled", "expired"].includes(o.status) && heldQty > 0))) {
+      o.filled_at = o.filled_at ?? new Date().toISOString();
+      const day = etDate(new Date(o.filled_at)), due = etAt(addTradingDays(day, c.max_hold_trading_days), c.timing.time_exit_et);
       await db`update trades set status='open', entry_filled_at=${o.filled_at}, entry_avg_price=${o.filled_avg_price}, qty=${o.filled_qty}, exit_due_at=${due.toISOString()}, updated_at=now() where id=${tradeId}`; opened++;
-    } else if (kind === "entry" && ["canceled", "expired", "rejected"].includes(o.status) && t.status === "pending") {
+    } else if (kind === "entry" && ["canceled", "expired", "rejected"].includes(o.status) && t.status === "pending") { // nothing filled
       await db`update trades set status='cancelled', exit_reason_code='ENTRY_NOT_FILLED', updated_at=now() where id=${tradeId}`; cancelled++;
     } else if (kind !== "entry" && o.side === "sell" && o.status === "filled" && t.status === "open") {
       const code = exitReason(o.client_order_id, o), px = Number(o.filled_avg_price), e = Number(t.entry_avg_price);
@@ -64,15 +66,16 @@ async function learn(db: Db, t: { id: string; primary_source_key: string; corrob
   }
 }
 
+const ENDED = new Set(["filled", "canceled", "expired", "rejected", "replaced", "done_for_day", "stopped", "suspended"]);
 /** Exits that code owns: hold limit reached, pilot-end flatten, lost exit legs. Never waits for a model. */
 export async function manageExits(db: Db, now = new Date(), opts: { flatten?: boolean; only?: string } = {}) {
   const a = alpaca();
   const open = await db`select * from trades where mode='live' and status='open'`;
   if (!open.length) return { open: 0 };
-  const pos = new Map((await a.positions()).map((p) => [p.symbol, p])), liveOrders = await a.orders("open");
-  let sold = 0, replaced = 0;
-  for (const t of open) {
-    const sym = String(t.symbol), qty = Number(t.qty), mine = liveOrders.filter((o) => o.symbol === sym && o.side === "sell");
+  const pos = new Map((await a.positions()).map((p) => [p.symbol, p])), liveOrders = (await a.orders("open")).flatMap((o) => [o, ...(o.legs ?? [])]); // bracket exit legs come nested under their parent
+  let sold = 0, replaced = 0, failed = 0;
+  for (const t of open) try {
+    const sym = String(t.symbol), qty = Number(t.qty), mine = liveOrders.filter((o) => o.symbol === sym && o.side === "sell" && !ENDED.has(o.status));
     if (!pos.has(sym)) continue; // closed at Alpaca; syncOrders books it
     if (opts.only && sym !== opts.only) continue;
     const due = (t.exit_due_at && new Date(t.exit_due_at) <= now) || opts.flatten || !!opts.only;
@@ -82,8 +85,8 @@ export async function manageExits(db: Db, now = new Date(), opts: { flatten?: bo
     } else if (!mine.length) {
       await a.oco({ symbol: sym, qty, stop: Number(t.stop_price), target: Number(t.target_price), clientId: `${t.id}-OCO` }).then(() => replaced++).catch((e) => console.error("oco re-place failed", t.id, String(e)));
     }
-  }
-  return { open: open.length, sold, replaced };
+  } catch (e) { failed++; console.error("exit handling failed, retried next minute", t.id, e); } // e.g. shares still held by a leg that is being cancelled
+  return { open: open.length, sold, replaced, failed };
 }
 
 /** Portfolio point for the chart and last price per open trade. SPY price is the benchmark. */
