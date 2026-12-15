@@ -135,7 +135,7 @@ export async function pollInbox(db: Db) {
   try {
     const lock = await c.getMailboxLock("INBOX");
     try {
-      for await (const msg of c.fetch({ seen: false }, { source: true, uid: true })) {
+      for await (const msg of c.fetch({ seen: false, from: process.env.AUTHORIZED_SENDER ?? CONSTITUTION.reportAlwaysTo }, { source: true, uid: true })) {
         if (!msg.source) continue;
         const p = await simpleParser(msg.source), auth = authOf(p);
         const from = p.from?.value[0]?.address ?? "";

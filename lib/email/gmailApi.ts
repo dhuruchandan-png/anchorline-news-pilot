@@ -2,6 +2,7 @@ import nodemailer from "nodemailer";
 import { createHmac } from "node:crypto";
 import { simpleParser } from "mailparser";
 import type { Db } from "../pipeline/common";
+import { CONSTITUTION } from "../constitution";
 
 export const GMAIL_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.modify"];
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -39,7 +40,7 @@ export async function sendViaApi(db: Db, m: { to: string; subject: string; text:
 
 /** Unread inbox mail, parsed; each is marked read only after the caller has handled it. */
 export async function fetchUnread(db: Db) {
-  const list = await gmail(db, "/messages?q=" + encodeURIComponent("in:inbox is:unread") + "&maxResults=10");
+  const list = await gmail(db, "/messages?q=" + encodeURIComponent(`in:inbox is:unread from:${process.env.AUTHORIZED_SENDER ?? CONSTITUTION.reportAlwaysTo}`) /* only the authorised sender: the connected mailbox may also hold personal mail, which must never be read or marked read */ + "&maxResults=10");
   const out: { id: string; mail: Awaited<ReturnType<typeof simpleParser>> }[] = [];
   for (const m of (list.messages ?? [])) {
     const g = await gmail(db, `/messages/${m.id}?format=raw`);
