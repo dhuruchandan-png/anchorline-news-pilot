@@ -1,6 +1,6 @@
 import { CONSTITUTION as K } from "../constitution";
 export type SenderStatus = "verified" | "from_matches_unverified" | "other";
-export type Change = { field: string; op: "set"; value: number | boolean };
+export type Change = { field: string; op: "set"; value: number | boolean; quote?: string };
 type Rule = { loosens: (cur: number, next: number) => boolean; min: number; max: number };
 const R: Record<string, Rule> = {
   max_position_pct: { loosens: (c, n) => n > c, min: 1, max: K.maxPositionPctCeiling },
@@ -20,7 +20,7 @@ export function applyChanges(cur: Record<string, number | boolean>, changes: Cha
       if (!ch.value && sender !== "verified") { out.held.push("resume: needs a verified sender"); continue; } // resume loosens
       out.values.trading_paused = ch.value; out.applied.push(`trading_paused → ${ch.value}`); continue;
     }
-    const r = R[ch.field];
+    const r = Object.hasOwn(R, ch.field) ? R[ch.field] : undefined; // "constructor" and "__proto__" are not fields
     if (!r || typeof ch.value !== "number" || !Number.isFinite(ch.value)) { out.refused.push(`${ch.field}: unsupported`); continue; }
     const next = Math.min(r.max, Math.max(r.min, ch.value));
     const clamped = next !== ch.value;

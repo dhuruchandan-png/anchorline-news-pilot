@@ -44,3 +44,6 @@ Find a trade from an Alpaca `client_order_id`: `/trades/<id>` (a trailing `-E`/`
 
 ## Assumptions
 Entry day counts as trading day 1 (sell by 15:50 ET on day 3); long-only by default; flatten at pilot end (Fri 15:45 ET); family shares equal (1/14, labelled illustrative); learning uses excess return vs SPY; 19:30 IST report; final report Sat 03:00 IST. A link counts as "opens" on 2xx/3xx; an anti-bot status (401/403/429) counts only for a named list of major publishers, and the stored status is shown on the trade.
+
+## Changelog
+- 2026-12-15 Email hardening: a sender counts as verified only on dmarc=pass or a DKIM pass for the sender's own domain (spec 10.2; SPF alone no longer counts); every change needs a quote found in the email; quoted reply history and own, no-reply and auto-generated mail are ignored; a fixed-pattern reader answers when the AI is down; one bad email can no longer block the inbox; field names such as `constructor` are refused instead of crashing. 159 tests including property tests with hostile input.
