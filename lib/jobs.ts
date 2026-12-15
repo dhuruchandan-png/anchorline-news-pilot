@@ -18,7 +18,13 @@ type Handler = (db: Db) => Promise<unknown>;
 const skipped = (reason: string) => ({ status: "skipped", reason });
 const needs = (k: "alpaca" | "gemini" | "gmail") => { const b = boot(); return b[k] ? null : skipped(`missing keys: ${b.missing.filter((m) => m.toLowerCase().startsWith(k)).join(", ")}`); };
 // Entries need Alpaca (prices, assets, orders) AND Gemini (reading). Without either: no new entries, exits keep running.
-const scan = (entries: boolean): Handler => async (db) => needs("alpaca") ?? needs("gemini") ?? { assess: await assessPending(db, new Date(), 40), ...(entries ? { entries: await planEntries(db) } : {}) };
+/** One scan at a time. The tick gives up on a job after 45 s but the job keeps running, so without this the next scan started on top of it (two ran together at the open on 15 Dec and one died on a duplicate trade id). A lock left by a killed run frees itself after `ttl` s. */
+export async function withScanLock<T>(db: Db, fn: () => Promise<T>, ttl = 150) {
+  const holder = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  if ((await db`select acquire_lock('scan', ${ttl}, ${holder}) as ok`)[0].ok !== true) return { status: "busy", reason: "another scan is still running; this minute's run was left to it" };
+  try { return await fn(); } finally { await db`select release_lock('scan', ${holder})`.catch((e) => console.error("release scan lock failed", e)); }
+}
+const scan = (entries: boolean): Handler => async (db) => needs("alpaca") ?? needs("gemini") ?? withScanLock(db, async () => ({ assess: await assessPending(db, new Date(), 40), ...(entries ? { entries: await planEntries(db) } : {}) }));
 
 export const HANDLERS: Record<string, Handler> = {
   "news-ingest": async (db) => {

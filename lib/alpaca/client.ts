@@ -8,7 +8,12 @@ export function alpaca(env: Record<string, string | undefined> = process.env, f:
   const data = (env.ALPACA_DATA_URL ?? "https://data.alpaca.markets").replace(/\/+$/, ""), feed = env.ALPACA_DATA_FEED ?? "iex", barsFeed = env.ALPACA_BARS_FEED ?? "sip"; // IEX volume is about 3.6% of the whole market, so liquidity must come from SIP daily bars (history older than 15 min is free)
   const headers = { "APCA-API-KEY-ID": env.ALPACA_KEY_ID, "APCA-API-SECRET-KEY": env.ALPACA_SECRET_KEY, "Content-Type": "application/json" };
   async function call<T>(root: string, path: string, init: RequestInit = {}): Promise<T> {
-    const r = await f(root + path, { ...init, headers, signal: AbortSignal.timeout(15000) });
+    // A read that fails on the network (timeout, reset) is tried once more; an order is never re-sent here (entries look the order up by its client id instead).
+    const read = !init.method || init.method === "GET"; let r: Response;
+    for (let i = 0; ; i++) {
+      try { r = await f(root + path, { ...init, headers, signal: AbortSignal.timeout(15000) }); break; }
+      catch (e) { if (!read || i >= 1) throw e; console.warn("alpaca read retry", path, String(e)); await new Promise((res) => setTimeout(res, 500)); }
+    }
     if (!r.ok) throw new Error(`Alpaca ${init.method ?? "GET"} ${path} → ${r.status}: ${(await r.text()).slice(0, 300)}`);
     return (r.status === 204 ? null : await r.json()) as T;
   }

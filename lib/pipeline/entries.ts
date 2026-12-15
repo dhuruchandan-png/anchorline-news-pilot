@@ -37,7 +37,8 @@ export async function writeReason(db: Db, f: { symbol: string; company: string; 
   return { text: template, source: "template" };
 }
 
-export async function planEntries(db: Db, now = new Date(), dry = process.env.RUN_MODE === "dry") {
+export async function planEntries(db: Db, now = new Date(), dry = process.env.RUN_MODE === "dry", budgetMs = 40000) {
+  const t0 = Date.now();
   const { version, c } = await loadConditions(db), { end } = PILOT(), a = alpaca();
   const [acct, pos] = await Promise.all([a.account(), a.positions()]);
   if (Number(acct.multiplier) !== 1) throw new Error(`margin multiplier is ${acct.multiplier}, expected 1`);
@@ -50,8 +51,9 @@ export async function planEntries(db: Db, now = new Date(), dry = process.env.RU
   const thr = threshold(c, behind);
   const cands = await db`select a.id, a.news_id, a.ticker, a.score, a.score_components, a.guarded, i.headline, i.link_ok, i.source_key from news_assessments a join news_items i on i.id = a.news_id where a.verdict_code = 'PASSED_GUARDS' and a.stage = 'deep' order by a.score desc limit 20`;
   const out: Record<string, number> = {}, set = async (id: unknown, code: string) => { out[code] = (out[code] ?? 0) + 1; await db`update news_assessments set verdict_code=${code} where id=${id}`; };
-  let placed = 0, openBuy = 0;
-  for (const k of cands) {
+  let placed = 0, openBuy = 0, deferred = 0;
+  for (const [i, k] of cands.entries()) {
+    if (Date.now() - t0 > budgetMs) { deferred = cands.length - i; console.warn("entries: time budget used, leaving", deferred, "candidates for the next run"); break; } // they stay PASSED_GUARDS and the next run takes them
     const sym = String(k.ticker), sc = Number(k.score), g = k.guarded as { company_name: string; event_type?: string; materiality: number; evidence_quotes: string[] };
     if (c.sources.disabled.includes(String(k.source_key)) || c.universe.exclude_symbols.includes(sym) || c.universe.exclude_event_types.includes(String(g.event_type))) { await set(k.id, "EXCLUDED_BY_RULES"); continue; }
     if (sc < thr) { await set(k.id, "BELOW_THRESHOLD"); continue; }
@@ -71,8 +73,9 @@ export async function planEntries(db: Db, now = new Date(), dry = process.env.RU
     const failed = risk.checks.find((x) => !x.ok);
     if (failed) { await set(k.id, failed.name === "not_paused_no_kill" && killActive ? "KILL_SWITCH" : failed.name === "universe" && px.last < c.universe.min_price ? "PRICE_TOO_LOW" : CHECK_VERDICT[failed.name] ?? "CAP_EXCEEDED"); continue; }
     const id = `ANC-${today.replace(/-/g, "")}-${sym}`;
-    await db`insert into trades(id, mode, symbol, company, side, status, news_id, corroborating_news_ids, primary_source_key, event_type, score, score_components, conditions_version, weight_target_pct, qty, entry_limit, entry_client_order_id, stop_price, target_price, reason_text, reason_source, risk_checks)
-      values (${id}, 'live', ${sym}, ${g.company_name}, 'buy', 'pending', ${k.news_id}, ${corro}::uuid[], ${k.source_key}, ${g.event_type ?? null}, ${sc}, ${JSON.stringify({ ...(k.score_components as object), gap_pct: px.gapPct, atr_pct: px.atrPct, stop_pct: stopPct, target_pct: targetPct })}::jsonb, ${version}, ${(sz.qty * limit / equity) * 100}, ${sz.qty}, ${limit}, ${`${id}-E`}, ${stop}, ${target}, ${reason.text}, ${reason.source}, ${JSON.stringify(risk.checks)}::jsonb)`;
+    const inserted = await db`insert into trades(id, mode, symbol, company, side, status, news_id, corroborating_news_ids, primary_source_key, event_type, score, score_components, conditions_version, weight_target_pct, qty, entry_limit, entry_client_order_id, stop_price, target_price, reason_text, reason_source, risk_checks)
+      values (${id}, 'live', ${sym}, ${g.company_name}, 'buy', 'pending', ${k.news_id}, ${corro}::uuid[], ${k.source_key}, ${g.event_type ?? null}, ${sc}, ${JSON.stringify({ ...(k.score_components as object), gap_pct: px.gapPct, atr_pct: px.atrPct, stop_pct: stopPct, target_pct: targetPct })}::jsonb, ${version}, ${(sz.qty * limit / equity) * 100}, ${sz.qty}, ${limit}, ${`${id}-E`}, ${stop}, ${target}, ${reason.text}, ${reason.source}, ${JSON.stringify(risk.checks)}::jsonb) on conflict (id) do nothing returning id`;
+    if (!inserted.length) { console.warn("entries: trade", id, "already exists, another run placed it"); continue; } // not an error, and not ours to mark: the run that inserted it sets the verdict
     // The trade row exists before the order does, so an Alpaca order can never be unexplained. An error is checked against Alpaca first: a timeout may still have placed the order.
     let o: Awaited<ReturnType<typeof a.bracket>> | null = null;
     try { o = await a.bracket({ symbol: sym, qty: sz.qty, limit, stop, target, clientId: `${id}-E` }); }
@@ -88,5 +91,5 @@ export async function planEntries(db: Db, now = new Date(), dry = process.env.RU
     await db`insert into orders(alpaca_order_id, client_order_id, trade_id, kind, side, qty, type, limit_price, status, submitted_at, raw) values (${o.id}, ${`${id}-E`}, ${id}, 'entry', 'buy', ${sz.qty}, 'limit', ${limit}, ${o.status}, now(), ${JSON.stringify(o)}::jsonb)`;
     await set(k.id, "TRADED"); placed++; openBuy += sz.qty * limit; positions.push({ symbol: sym, marketValue: sz.qty * limit });
   }
-  return { threshold: thr, behind, candidates: cands.length, placed, verdicts: out };
+  return { threshold: thr, behind, candidates: cands.length, placed, deferred, verdicts: out };
 }

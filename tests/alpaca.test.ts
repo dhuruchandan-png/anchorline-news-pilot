@@ -20,6 +20,12 @@ describe("alpaca client", () => {
     const url = new URL((f.mock.calls[0] as unknown as [string])[0]);
     expect(url.searchParams.get("feed")).toBe("sip"); expect(url.searchParams.get("end")).toBe(new Date(Date.now() - 864e5).toISOString().slice(0, 10)); // today would be a 403 on the free plan
   });
+  it("retries a read once after a network failure, but never re-sends an order", async () => {
+    let n = 0; const flaky = vi.fn(async () => { if (++n === 1) throw new TypeError("fetch failed"); return new Response("[]", { status: 200 }); });
+    await expect(alpaca(env, flaky as unknown as typeof fetch).positions()).resolves.toEqual([]); expect(flaky).toHaveBeenCalledTimes(2);
+    const down = vi.fn(async () => { throw new TypeError("fetch failed"); });
+    await expect(alpaca(env, down as unknown as typeof fetch).bracket({ symbol: "ABC", qty: 1, limit: 10, stop: 9, target: 12, clientId: "x-E" })).rejects.toThrow("fetch failed"); expect(down).toHaveBeenCalledTimes(1);
+  });
   it("turns an error response into an error, not an empty result", async () => {
     const f = vi.fn(async () => new Response("forbidden", { status: 403 }));
     await expect(alpaca(env, f as unknown as typeof fetch).positions()).rejects.toThrow(/403/);
