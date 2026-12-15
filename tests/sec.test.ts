@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { itemsOf, primaryDoc } from "../lib/sources/sec";
+import { itemsOf, primaryDoc, secUaHasContact } from "../lib/sources/sec";
 
 describe("SEC 8-K helpers", () => {
   it("lists the first three distinct items of a filing", () => {
@@ -11,4 +11,13 @@ describe("SEC 8-K helpers", () => {
     expect(primaryDoc(html)).toBe("/Archives/edgar/data/1/000/form8k.htm");
   });
   it("returns null when the page has no document", () => expect(primaryDoc("<html></html>")).toBeNull());
+});
+
+describe("secUaHasContact", () => {
+  it("needs a contact email, which SEC requires", () => {
+    expect(secUaHasContact(undefined)).toBe(false);
+    expect(secUaHasContact("")).toBe(false);
+    expect(secUaHasContact("Independent Research Client (paper-trading study)")).toBe(false);
+    expect(secUaHasContact("Research Client ops@example.org")).toBe(true);
+  });
 });

@@ -10,6 +10,9 @@ async function sget(url: string, ua: string) {
   return r.text();
 }
 
+/** SEC answers 403 ("Undeclared Automated Tool") to a User-Agent without a contact email, so without one we do not send the request at all. */
+export const secUaHasContact = (ua: string | undefined) => !!ua && /[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+/.test(ua);
+
 /** Pure: "Item 2.02 Results of Operations" style lines from a filing's text, first three. */
 export const itemsOf = (text: string) => [...new Set([...text.matchAll(/Item\s+\d\.\d{2}\.?\s*[A-Z][^\n]{3,70}/g)].map((m) => m[0].replace(/\s+/g, " ").trim()))].slice(0, 3);
 /** Pure: the primary document link on a filing index page (first .htm under /Archives that is not the index itself). */
