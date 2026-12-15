@@ -6,7 +6,6 @@ import { formatInTimeZone } from "date-fns-tz";
 import useSWR from "swr";
 import type { Pilot } from "@/lib/pilot";
 import { TradeDetail } from "./TradeDetail";
-import { useSpotlight } from "./Pipeline";
 
 type Ui = { openTrade: (id: string) => void; modal: (node: ReactNode) => void; goTab: (t: string) => void; tab: string; setTab: (t: string) => void; newsWhy: string; setNewsWhy: (w: string) => void; goNews: (w: string) => void };
 const TAB_KEYS = ["ov", "tr", "nw", "src", "rules", "cost"];
@@ -40,19 +39,20 @@ export function Shell({ children, initial }: { children: ReactNode; initial: Pil
   const { data, error, mutate, isValidating } = useSWR<Pilot>("/api/pilot", (u: string) => fetch(u).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }), { fallbackData: initial, refreshInterval: 30000, revalidateOnFocus: true, onSuccess: () => setStamp(Date.now()) });
   const [stamp, setStamp] = useState(0); useEffect(() => setStamp(Date.now()), []); // the page itself was just rendered from fresh data
   const pilot: Pilot = error && data ? { ...data, delayed: true } : data ?? initial;
-  const path = usePathname(); const now = useClock(); useSpotlight();
-  const [theme, setTheme] = useState<"light" | "dark">("dark");
+  const path = usePathname(); const now = useClock();
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [tradeId, setTradeId] = useState<string | null>(null);
   const [modalNode, setModal] = useState<ReactNode>(null);
   const [tab, setTabState] = useState("ov"); const [newsWhy, setNewsWhy] = useState(""); const [toasts, setToasts] = useState<Toast[]>([]);
-  useEffect(() => { setTheme((document.documentElement.dataset.theme as "light" | "dark") || "dark"); const q = new URLSearchParams(location.search).get("tab"); if (q) setTabState(q); }, []);
+  useEffect(() => { setTheme((document.documentElement.dataset.theme as "light" | "dark") || "light"); const q = new URLSearchParams(location.search).get("tab"); if (q) setTabState(q); }, []);
+  const goDeck = useCallback((t: string) => { dispatchEvent(new CustomEvent("deck-go", { detail: t })); }, []);
   const setTab = useCallback((t: string) => { setTabState(t); history.replaceState(null, "", t === "ov" ? location.pathname : `?tab=${t}`); }, []);
   const toggle = () => { const n = theme === "dark" ? "light" : "dark"; setTheme(n); document.documentElement.dataset.theme = n; try { localStorage.setItem("anc-theme", n); } catch (e) { console.warn("theme not saved", e); } };
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key === "Escape") { setTradeId(null); setModal(null); return; }
       const el = e.target as HTMLElement | null; if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName ?? "")) return;
-      if (e.key === "t") toggle(); else if (e.key === "r") void mutate(); else if (location.pathname.startsWith("/karthik") && /^[1-6]$/.test(e.key)) setTab(TAB_KEYS[Number(e.key) - 1]);
+      if (e.key === "t") toggle(); else if (e.key === "r") void mutate(); else if (location.pathname.startsWith("/karthik") && /^[1-6]$/.test(e.key)) goDeck(TAB_KEYS[Number(e.key) - 1]);
     };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   });
@@ -67,10 +67,11 @@ export function Shell({ children, initial }: { children: ReactNode; initial: Pil
     if (!add.length) return; const made = add.map((a, i) => ({ ...a, id: Date.now() + i }));
     setToasts((x) => [...x, ...made]); setTimeout(() => setToasts((x) => x.filter((y) => !made.some((m) => m.id === y.id))), 12000);
   }, [pilot.trades, pilot.kill.active, pilot.kill.types, pilot.delayed]);
+  useEffect(() => { const el = document.querySelector<HTMLElement>(".top"); if (!el) return; const set = () => { const h = getComputedStyle(el).position === "sticky" ? el.offsetHeight : 0; /* the top bar scrolls away on a phone */ document.documentElement.style.setProperty("--topH", h + "px"); document.documentElement.style.setProperty("--head", h + 52 + "px"); }; set(); const ro = new ResizeObserver(set); ro.observe(el); return () => ro.disconnect(); }, []);
   const t = tradeId ? pilot.trades.find((x) => x.id === tradeId) : null;
   const ms = now ? marketState(now) : null;
-  const ist = now ? formatInTimeZone(now, "Asia/Kolkata", "EEE d MMM · HH:mm") + " IST · " + formatInTimeZone(now, "America/New_York", "HH:mm") + " ET" : "";
-  const ui: Ui = { openTrade: setTradeId, modal: setModal, goTab: setTab, tab, setTab, newsWhy, setNewsWhy, goNews: (w) => { setNewsWhy(w); setTab("nw"); } };
+  const ist = now ? formatInTimeZone(now, "Asia/Kolkata", "HH:mm") + " IST · " + formatInTimeZone(now, "America/New_York", "HH:mm") + " ET" : "";
+  const ui: Ui = { openTrade: setTradeId, modal: setModal, goTab: goDeck, tab, setTab, newsWhy, setNewsWhy, goNews: (w) => { setNewsWhy(w); goDeck("why"); } };
   const ago = stamp ? Math.max(0, Math.round((Date.now() - stamp) / 1000)) : null;
   return (
     <PCtx.Provider value={pilot}><Ctx.Provider value={ui}>
@@ -79,7 +80,7 @@ export function Shell({ children, initial }: { children: ReactNode; initial: Pil
         <Link href="/" className="brand" style={{ textDecoration: "none", color: "inherit" }}>
           <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><circle cx={12} cy={5} r={2.2} /><path d="M12 7.2V21M7 11h10M4.5 14.5c0 3.6 3.4 6.5 7.5 6.5s7.5-2.9 7.5-6.5" /></svg>Anchorline pilot</Link>
         <div className="status" data-testid="status">
-          <span className="pill"><span className="dot" style={ms && !ms.open ? { background: "var(--muted)", boxShadow: "none" } : undefined} />{ms ? (ms.open ? <>Market open · closes in <b className="num">{Math.floor(ms.left / 60)}h {String(ms.left % 60).padStart(2, "0")}m</b></> : "Market closed") : "Loading clock…"}</span>
+          <span className="pill"><span className="dot" style={ms && !ms.open ? { background: "var(--muted)", boxShadow: "none" } : undefined} />{ms ? (ms.open ? <>Market open · <b className="num">{Math.floor(ms.left / 60)}h {String(ms.left % 60).padStart(2, "0")}m</b> left</> : "Market closed") : "Loading clock…"}</span>
           <button type="button" className="pill live-pill" data-testid="live-pill" onClick={() => void mutate()} title="Refresh now (r)" aria-label="Refresh now"><span className="dot" style={error ? { background: "#c0392b", boxShadow: "none" } : undefined} /><span suppressHydrationWarning>{error ? "Offline, retrying" : isValidating ? "Updating…" : ago == null ? "Live" : ago < 5 ? "Live · just now" : `Live · ${ago < 90 ? `${ago}s` : `${Math.round(ago / 60)} min`} ago`}</span></button>
           <span className="pill num" suppressHydrationWarning>{ist || "—"}</span>
           <span className="pill">{now ? pilotDay(now) : "paper"}</span>

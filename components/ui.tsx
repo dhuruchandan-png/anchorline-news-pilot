@@ -5,7 +5,7 @@ export { usd, sgnUsd, pct, cls, arrow } from "@/lib/fmt";
 import { usd } from "@/lib/fmt";
 export const Chip = ({ kind, children }: { kind?: "ok" | "bad" | "wait" | "warnc"; children: ReactNode }) => <span className={`chip ${kind ?? ""}`}>{children}</span>;
 export const Card = ({ children, style, className = "" }: { children: ReactNode; style?: React.CSSProperties; className?: string }) => <div className={`card ${className}`} style={style}>{children}</div>;
-export const Kpi = ({ lab, val, note }: { lab: ReactNode; val: ReactNode; note: ReactNode }) => <div className="card kpi" data-testid={`kpi-${String(lab).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}><div className="lab">{lab}</div><div className="val num">{val}</div><div className="note">{note}</div></div>;
+export const Kpi = ({ lab, val, note }: { lab: ReactNode; val: ReactNode; note: ReactNode }) => <div className="tile kpi" data-testid={`kpi-${String(lab).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}><div className="lab">{lab}</div><div className="val num">{val}</div><div className="note">{note}</div></div>;
 
 export function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
@@ -73,5 +73,5 @@ export function Spark({ vals, w = 90, h = 24 }: { vals: number[]; w?: number; h?
 
 export function Ring({ done, goal }: { done: number; goal: number }) {
   const r = 36, c = 2 * Math.PI * r, f = Math.min(1, done / goal);
-  return <div className="ring"><svg width={86} height={86} viewBox="0 0 86 86" role="img" aria-label={`${done} of ${goal} trades`}><circle cx={43} cy={43} r={r} fill="none" stroke="var(--seq-bg)" strokeWidth={9} /><circle cx={43} cy={43} r={r} fill="none" stroke="var(--seq)" strokeWidth={9} strokeDasharray={`${c * f} ${c}`} transform="rotate(-90 43 43)" strokeLinecap="round" style={{ transition: "stroke-dasharray .6s" }} /></svg><div className="c num">{done}<small>of {goal}</small></div></div>;
+  return <div className="donut"><svg width="100%" height="100%" viewBox="0 0 86 86" role="img" aria-label={`${done} of ${goal} trades`}><circle cx={43} cy={43} r={r} fill="none" stroke="var(--seq-bg)" strokeWidth={9} /><circle cx={43} cy={43} r={r} fill="none" stroke="var(--seq)" strokeWidth={9} strokeDasharray={`${c * f} ${c}`} transform="rotate(-90 43 43)" strokeLinecap="round" style={{ transition: "stroke-dasharray .6s" }} /></svg><div className="c num">{done}<small>of {goal}</small></div></div>;
 }
