@@ -118,8 +118,10 @@ const authOf = (p: { headers: Map<string, unknown> }) => { const a = p.headers.g
 /** Poll the shared mailbox for unseen mail. A mailbox failure is an error, not "no mail". */
 export async function pollInbox(db: Db) {
   if (oauthConfigured() && (await connected(db))) {
-    const out: string[] = [];
-    for (const { id, mail: p } of await fetchUnread(db)) {
+    const out: string[] = [], t0 = Date.now(), unread = await fetchUnread(db);
+    console.log(`email-poll: ${unread.length} unread, listed in ${Date.now() - t0} ms`);
+    for (const { id, mail: p } of unread) {
+      if (Date.now() - t0 > 25000) { console.error("email-poll: time budget used, the rest stay unread for the next poll"); break; }
       const from = p.from?.value[0]?.address ?? "";
       out.push(await handleSafely(db, { messageId: p.messageId ?? `gmail-${id}`, from, subject: p.subject ?? "", text: p.text ?? "", auth: authOf(p), receivedAt: p.date ?? new Date(), skip: skipReason(from, (n) => p.headers.get(n)) }));
       await markRead(db, id);

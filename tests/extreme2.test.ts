@@ -74,3 +74,15 @@ describe("stops, targets and the calendar", () => {
   it("a holiday is skipped (Christmas 25 Dec falls on a Friday)", () => expect(addTradingDays("2026-12-24", 2, ["2026-12-25"])).toBe("2026-12-28"));
   it("day 1 is the entry day itself, and the answer is never a weekend or a holiday", () => { expect(addTradingDays("2026-12-14", 1)).toBe("2026-12-14"); fc.assert(fc.property(fc.integer({ min: 0, max: 400 }), fc.integer({ min: 1, max: 10 }), (offset, n) => { const d = new Date(Date.UTC(2026, 11, 14) + offset * 864e5); if ([0, 6].includes(d.getUTCDay()) || d.toISOString().startsWith("2026-12-25")) return true; const out = addTradingDays(d.toISOString().slice(0, 10), n, ["2026-12-25"]), dow = new Date(`${out}T12:00:00Z`).getUTCDay(); return dow !== 0 && dow !== 6 && out !== "2026-12-25" && out >= d.toISOString().slice(0, 10); }), { numRuns: 500 }); });
 });
+
+describe("the tick keeps trading safety ahead of everything else", () => {
+  it("every job the schedule can produce has a place in the priority list, and the exit monitor and flatten come before mail and scans", async () => {
+    const { PRIORITY } = await import("../lib/jobs");
+    const { dueJobs } = await import("../lib/schedule");
+    const seen = new Set<string>();
+    for (let m = 0; m < 24 * 60 * 6; m++) for (const d of dueJobs(new Date(Date.UTC(2026, 11, 14, 0, 0) + m * 60000), { start: "2026-12-14", end: "2026-12-18" })) seen.add(d.job);
+    for (const j of seen) expect(PRIORITY, `${j} is missing from PRIORITY`).toContain(j);
+    const at = (j: string) => PRIORITY.indexOf(j);
+    expect(at("flatten")).toBeLessThan(at("exit-monitor")); expect(at("exit-monitor")).toBeLessThan(at("intraday-scan")); expect(at("exit-monitor")).toBeLessThan(at("email-poll")); expect(at("evening-report")).toBeLessThan(at("email-poll"));
+  });
+});

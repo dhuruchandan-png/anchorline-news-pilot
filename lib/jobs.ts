@@ -47,9 +47,9 @@ export const HANDLERS: Record<string, Handler> = {
     const t0 = Date.now(), ran: Record<string, string> = {};
     const prev = (await db`select finished_at from job_runs where job='tick' and status in ('ok','error') order by finished_at desc limit 1`)[0], inPilotSession = regularSession(new Date()) && etDate(new Date()) >= PILOT().start && etDate(new Date()) <= PILOT().end;
     if (prev?.finished_at && inPilotSession && Date.now() - new Date(prev.finished_at as string).getTime() > 10 * 60000) await opsAlert(db, "heartbeat gap", `No tick ran between ${new Date(prev.finished_at as string).toISOString()} and now during a trading session. Check the cron-job.org pinger.`);
-    for (const d of dueJobs(new Date(), PILOT())) {
+    for (const d of dueJobs(new Date(), PILOT()).sort((a, b) => PRIORITY.indexOf(a.job) - PRIORITY.indexOf(b.job))) {
       if (Date.now() - t0 > 40000) { ran[d.job] = "deferred: time budget"; continue; }
-      ran[d.job] = (await runJob(d.job, d.slot)).status;
+      ran[d.job] = await withDeadline(db, d.job, d.slot, Math.min(50000 - (Date.now() - t0), d.job === "email-poll" ? 30000 : 45000));
     }
     return { at: new Date().toISOString(), ran, locks: (await db`select count(*)::int n from locks where expires_at > now()`)[0].n };
   },
@@ -74,5 +74,17 @@ export async function runJob(name: string, slot: string) {
     await opsAlert(db, `job failed: ${name}`, String(e).slice(0, 800)).catch((x) => console.error("ops alert failed", x));
     return { job: name, slot, status: "error", error: String(e) };
   }
+}
+/** Trading safety first, mail last: a slow job must never push the exit monitor out of a tick. */
+export const PRIORITY = ["flatten", "exit-monitor", "eod-snapshot", "evening-report", "final-report", "premarket-plan", "intraday-scan", "open-entries", "news-ingest", "auditor", "link-check", "email-poll"];
+/** A job that outlives its deadline is recorded as timed out and the tick moves on (the platform would otherwise kill the whole call at 60 s and lose every job behind it). */
+async function withDeadline(db: ReturnType<typeof sql>, job: string, slot: string, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<string>((res) => { timer = setTimeout(() => res("timeout"), Math.max(1000, ms)); });
+  try {
+    const r = await Promise.race([runJob(job, slot).then((x) => x.status), late]);
+    if (r === "timeout") { console.error("job timed out inside tick", job, slot, ms); await db`update job_runs set status='error', finished_at=now(), error=${`timed out after ${Math.round(ms / 1000)} s inside tick`} where job=${job} and slot=${slot} and status='running'`; }
+    return r;
+  } finally { clearTimeout(timer); }
 }
 export const minuteSlot = (d = new Date()) => d.toISOString().slice(0, 16);

@@ -11,13 +11,16 @@ export const oauthConfigured = () => !!(process.env.GOOGLE_CLIENT_ID && process.
 /** The refresh token lives in Neon (written by /api/google/callback), so no secret is pasted around. */
 export async function connected(db: Db) { const r = await db`select account from oauth_tokens where provider='google'`; return r.length ? String(r[0].account) : null; }
 
+let cached: { token: string; account: string; exp: number } | null = null; // access tokens last an hour; refreshing on every call made one poll cost three round trips per message
 async function accessToken(db: Db): Promise<{ token: string; account: string }> {
+  if (cached && cached.exp > Date.now() + 120000) return cached;
   const r = await db`select account, refresh_token from oauth_tokens where provider='google'`;
   if (!r.length) throw new Error("Gmail is not connected: open /api/google/connect?key=ADMIN_SECRET once");
   const res = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!, refresh_token: String(r[0].refresh_token), grant_type: "refresh_token" }), signal: AbortSignal.timeout(15000) });
   const j = await res.json() as { access_token?: string; error?: string; error_description?: string };
   if (!res.ok || !j.access_token) throw new Error(`Google token refresh failed: ${j.error ?? res.status} ${j.error_description ?? ""}`.trim()); // invalid_grant = token revoked or expired (7 days while the app is in Testing)
-  return { token: j.access_token, account: String(r[0].account) };
+  cached = { token: j.access_token, account: String(r[0].account), exp: Date.now() + 50 * 60000 };
+  return cached;
 }
 
 async function gmail(db: Db, path: string, init: RequestInit = {}) {
@@ -36,7 +39,7 @@ export async function sendViaApi(db: Db, m: { to: string; subject: string; text:
 
 /** Unread inbox mail, parsed; each is marked read only after the caller has handled it. */
 export async function fetchUnread(db: Db) {
-  const list = await gmail(db, "/messages?q=" + encodeURIComponent("in:inbox is:unread") + "&maxResults=25");
+  const list = await gmail(db, "/messages?q=" + encodeURIComponent("in:inbox is:unread") + "&maxResults=10");
   const out: { id: string; mail: Awaited<ReturnType<typeof simpleParser>> }[] = [];
   for (const m of (list.messages ?? [])) {
     const g = await gmail(db, `/messages/${m.id}?format=raw`);
