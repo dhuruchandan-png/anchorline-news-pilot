@@ -39,7 +39,10 @@ export async function writeReason(db: Db, f: { symbol: string; company: string; 
 
 export async function planEntries(db: Db, now = new Date(), dry = process.env.RUN_MODE === "dry", budgetMs = 40000) {
   const t0 = Date.now();
-  const { version, c } = await loadConditions(db), { end } = PILOT(), a = alpaca();
+  const { version, c } = await loadConditions(db), { end } = PILOT();
+  // Outside the entry window nothing is judged: a verdict is final, so a scan at 09:31 (window opens 09:35) used to mark the whole overnight queue OUTSIDE_ENTRY_WINDOW and lose it. The queue waits for the next scan inside the window.
+  if (!inEntryWindow(now, c.timing, end)) return { threshold: c.score_threshold, behind: false, candidates: 0, placed: 0, deferred: 0, verdicts: {} as Record<string, number>, waiting: "entry window closed" };
+  const a = alpaca();
   const [acct, pos] = await Promise.all([a.account(), a.positions()]);
   if (Number(acct.multiplier) !== 1) throw new Error(`margin multiplier is ${acct.multiplier}, expected 1`);
   const equity = Number(acct.equity), cash = Number(acct.cash), killActive = (await db`select 1 from kill_events where cleared_at is null limit 1`).length > 0;
