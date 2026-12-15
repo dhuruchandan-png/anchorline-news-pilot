@@ -1,0 +1,25 @@
+# Scheduler: calls /api/jobs/tick once a minute. Vercel's free plan has no per-minute cron, so a run loops for ~9.5 minutes and
+# a new run starts every 10 (runs queue, never overlap, never cancel one another). Every job is idempotent per slot, so a late or doubled
+# call is harmless. An outside pinger such as cron-job.org can replace this: same URL, header `Authorization: Bearer <CRON_SECRET>`.
+# Needs the repository secret CRON_SECRET (same value as on Vercel); without it a run does nothing and says so.
+name: tick
+on:
+  schedule: [{ cron: "*/10 * * * *" }]
+  workflow_dispatch:
+concurrency: { group: tick, cancel-in-progress: false }
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Call tick every minute
+        run: |
+          if [ -z "$CRON_SECRET" ]; then echo "::warning::CRON_SECRET repository secret is not set, so nothing is being scheduled"; exit 0; fi
+          end=$((SECONDS + 570))
+          while [ "$SECONDS" -lt "$end" ]; do
+            ( code=$(curl -sS -m 58 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CRON_SECRET" https://anchorline-news-pilot.vercel.app/api/jobs/tick || echo fail); echo "$(date -u +%H:%M:%S) tick -> $code" ) &
+            sleep 60
+          done
+          wait
