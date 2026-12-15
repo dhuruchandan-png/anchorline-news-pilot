@@ -1,12 +1,15 @@
 # Scheduler: calls /api/jobs/tick once a minute. Vercel's free plan has no per-minute cron, so a run loops for ~9.5 minutes and
 # a new run starts every 10 (runs queue, never overlap, never cancel one another). Every job is idempotent per slot, so a late or doubled
 # call is harmless. An outside pinger such as cron-job.org can replace this: same URL, header `Authorization: Bearer <CRON_SECRET>`.
+# GitHub's */10 schedule is best-effort and did not fire for 45 minutes on day 2, so each run also starts the next one when it ends (a workflow_dispatch by the
+# built-in token is allowed to start a run). The chain stops after the pilot (Sat 19 Dec 03:00 UTC); the schedule stays as a second way to restart it.
 # Needs the repository secret CRON_SECRET (same value as on Vercel); without it a run does nothing and says so.
 name: tick
 on:
   schedule: [{ cron: "*/10 * * * *" }]
   workflow_dispatch:
 concurrency: { group: tick, cancel-in-progress: false }
+permissions: { actions: write, contents: read }
 jobs:
   ping:
     runs-on: ubuntu-latest
@@ -23,3 +26,10 @@ jobs:
             sleep 60
           done
           wait
+      - name: Start the next run
+        if: always() && env.CRON_SECRET != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%Y%m%d%H)" -ge 2026121903 ]; then echo "pilot is over, chain ends"; exit 0; fi
+          gh workflow run tick.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
