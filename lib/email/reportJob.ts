@@ -1,5 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { getLivePilot } from "../live";
+import { NOT_ABOUT_A_STOCK } from "../pilot";
 import { PILOT, type Db } from "../pipeline/common";
 import { etDate, tradingDayNumber } from "../time";
 import { body, subject, type RIn, type RTrade } from "./report";
@@ -29,7 +30,7 @@ export async function buildAndSendReport(db: Db, now = new Date(), kind: "report
   const r: RIn = { date: now, equity: p.EQUITY, start: p.START, spyRet, version: p.conditionsVersion, ruleNote: p.lastChange, breaches: p.breaches, sold, bought, stillOpen, learning: learn,
     tonight: (await db`select ticker, guarded->>'one_line_summary' s from news_assessments where verdict_code='PASSED_GUARDS' order by score desc limit 3`).map((x) => `${x.ticker}: ${x.s}`),
     completed: p.trades.filter((t) => !t.open).length, target: 20, pace: p.pace.state === "behind" ? "behind pace" : p.pace.state === "onpace" ? "on pace" : "pilot starts Mon 14 Dec",
-    read: verdicts.reduce((s, v) => s + Number(v.n), 0), scored: verdicts.filter((v) => !["NOT_RELEVANT", "MACRO_CONTEXT"].includes(String(v.verdict_code))).reduce((s, v) => s + Number(v.n), 0), topReasons: verdicts.filter((v) => !["NOT_RELEVANT", "TRADED"].includes(String(v.verdict_code))).map((v): [string, number] => [String(v.verdict_code).toLowerCase().replace(/_/g, " "), Number(v.n)]),
+    read: verdicts.reduce((s, v) => s + Number(v.n), 0), aboutStock: verdicts.filter((v) => ![...NOT_ABOUT_A_STOCK, "MACRO_CONTEXT"].includes(String(v.verdict_code))).reduce((s, v) => s + Number(v.n), 0), queued: Number(verdicts.find((v) => v.verdict_code === "PASSED_GUARDS")?.n ?? 0), topReasons: verdicts.filter((v) => !["NOT_RELEVANT", "TRADED", "PASSED_GUARDS", "MACRO_CONTEXT"].includes(String(v.verdict_code))).map((v): [string, number] => [String(v.verdict_code).toLowerCase().replace(/_/g, " "), Number(v.n)]),
     topRejected: top.map((x) => ({ headline: String(x.headline), code: String(x.verdict_code) })), costYesterday: cost, appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "https://anchorline-news-pilot-project-81d9.vercel.app", first: !opts.late && etDate(now) <= start, late: opts.late };
   const extra = ((await db`select "values"->'report'->'recipients' r from conditions order by version desc limit 1`)[0].r ?? []) as string[];
   if (opts.preview) return { subject: subject(r), to: reportRecipients(extra), text: body(r) };

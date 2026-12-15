@@ -4,7 +4,7 @@ export type RTrade = { symbol: string; qty: number; entry: number; weightPct: nu
 export type RIn = {
   date: Date; equity: number; start: number; spyRet: number | null; version: number; ruleNote: string; breaches: number;
   sold: RTrade[]; bought: RTrade[]; stillOpen: RTrade[]; learning: string[]; tonight: string[]; completed: number; target: number; pace: string;
-  read: number; scored: number; topReasons: [string, number][]; topRejected: { headline: string; code: string }[]; costYesterday: number; appUrl: string; first: boolean;
+  read: number; aboutStock: number; queued: number; topReasons: [string, number][]; topRejected: { headline: string; code: string }[]; costYesterday: number; appUrl: string; first: boolean;
   /** A report for an earlier day that is being sent late: this line leads the mail and the subject says so. Everything counted is bounded to that day. */
   late?: string;
 };
@@ -25,7 +25,7 @@ export function body(r: RIn) {
   L.push(`Rules v${r.version} in force (${r.ruleNote}). ${r.breaches ? `${r.breaches} rule check failing, see the dashboard.` : "No rule breaks."}`, "");
   if (r.first) L.push("Pilot starts tonight. Sources followed: PR Newswire, SEC 8-K filings, Benzinga via Alpaca.", "");
   if (!r.bought.length && !r.sold.length) {
-    L.push(`Nothing bought or sold since the last report. Read ${r.read} items; ${r.scored} reached scoring; none passed.`);
+    L.push(`Nothing bought or sold since the last report. Read ${r.read} items; ${r.aboutStock} were about a tradable stock; ${r.queued ? `${r.queued} passed every check and wait for the open` : "none passed"}.`);
     if (r.topReasons.length) L.push(`Top reasons: ${r.topReasons.slice(0, 3).map(([k, n]) => `${k} (${n})`).join(", ")}.`);
     r.topRejected.slice(0, 3).forEach((x) => L.push(`• ${short(x.headline, 100)} → ${x.code}`));
     L.push("");

@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import { body, subject, type RIn, type RTrade } from "../lib/email/report";
 
 const t = (o: Partial<RTrade>): RTrade => ({ symbol: "ABC", qty: 10, entry: 12.5, weightPct: 5.8, reason: "Reported strong Q3.", headline: "ABC beats Q3", source: "prnewswire", url: "https://x.test/a", pnl: null, ret: null, exitNote: null, dueLabel: "Thu 17 Dec", day: 1, holdDays: 3, pct: null, ...o });
-const base: RIn = { date: new Date("2026-12-15T14:00:00Z"), equity: 101524, start: 100000, spyRet: 0.4, version: 2, ruleNote: "max 8% per stock", breaches: 0, sold: [], bought: [], stillOpen: [], learning: [], tonight: [], completed: 9, target: 20, pace: "on pace", read: 214, scored: 9, topReasons: [["priced in", 4], ["rumour", 3]], topRejected: [{ headline: "Foo rumoured to merge", code: "RUMOUR_UNCONFIRMED" }], costYesterday: 1.06, appUrl: "https://app.test", first: false };
+const base: RIn = { date: new Date("2026-12-15T14:00:00Z"), equity: 101524, start: 100000, spyRet: 0.4, version: 2, ruleNote: "max 8% per stock", breaches: 0, sold: [], bought: [], stillOpen: [], learning: [], tonight: [], completed: 9, target: 20, pace: "on pace", read: 214, aboutStock: 9, queued: 0, topReasons: [["priced in", 4], ["rumour", 3]], topRejected: [{ headline: "Foo rumoured to merge", code: "RUMOUR_UNCONFIRMED" }], costYesterday: 1.06, appUrl: "https://app.test", first: false };
 
 describe("evening report", () => {
+  it("candidates waiting for the open are reported as waiting, not as a skip reason", () => {
+    const b = body({ ...base, queued: 3 }); expect(b).toContain("3 passed every check and wait for the open"); expect(b).not.toContain("none passed");
+  });
   it("a quiet day says so and lists the top rejected items", () => {
     expect(subject(base)).toMatch(/quiet day: no trades/);
-    const b = body(base); expect(b).toContain("Read 214 items; 9 reached scoring; none passed."); expect(b).toContain("RUMOUR_UNCONFIRMED");
+    const b = body(base); expect(b).toContain("Read 214 items; 9 were about a tradable stock; none passed."); expect(b).toContain("RUMOUR_UNCONFIRMED");
   });
   it("a late report leads with why, says so in the subject, and shows no candidate list", () => {
     const r = { ...base, late: "Sent late, on Tue 15 Dec 12:00 IST. The scheduler was not running.", tonight: ["XYZ: something"], first: false };
