@@ -12,10 +12,11 @@ const sgn = (x: number, d = 2) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(
 const usd0 = (x: number) => `${x < 0 ? "−" : "+"}$${Math.abs(Math.round(x)).toLocaleString("en-US")}`;
 const short = (t: string, n = 160) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
 
+/** "N open" = earlier trades still open + trades bought in this window and not already sold in it (a trade stopped out the day it was bought is not open). */
 export function subject(r: RIn) {
   const day = formatInTimeZone(r.date, "Asia/Kolkata", "EEE d MMM");
   const quiet = !r.bought.length && !r.sold.length;
-  return `Anchorline pilot · ${day} report · ${quiet ? "quiet day: no trades" : `${r.bought.length} bought, ${r.sold.length} sold`} · ${r.stillOpen.length + r.bought.length} open${r.late ? " · sent late" : ""}`;
+  return `Anchorline pilot · ${day} report · ${quiet ? "quiet day: no trades" : `${r.bought.length} bought, ${r.sold.length} sold`} · ${r.stillOpen.length + r.bought.filter((b) => !r.sold.some((s) => s.symbol === b.symbol && s.entry === b.entry)).length} open${r.late ? " · sent late" : ""}`;
 }
 /** Plain text. Reasons are the stored reasons, shortened: this function never invents a number. */
 export function body(r: RIn) {

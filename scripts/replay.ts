@@ -28,9 +28,19 @@ const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`
 const FROM = arg("from") ?? "", TO = arg("to") ?? "", MAX = Number(arg("max", "0")), BASE = arg("base", "https://anchorline-news-pilot.vercel.app")!, OUT = arg("out");
 if (!/^\d{4}-\d\d-\d\d$/.test(FROM) || !/^\d{4}-\d\d-\d\d$/.test(TO)) throw new Error("usage: npm run replay -- --from YYYY-MM-DD --to YYYY-MM-DD");
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T12:00:00Z`).getTime() + n * 864e5).toISOString().slice(0, 10);
-const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10); // a date-only `end` covers that whole day; today's SIP data is not allowed on the free plan
+const yesterday = arg("data-end") ?? new Date(Date.now() - 864e5).toISOString().slice(0, 10); // --data-end YYYY-MM-DD lets a run reach the most recent finished day; // a date-only `end` covers that whole day; today's SIP data is not allowed on the free plan
 const isoDay = (t: string) => t.slice(0, 10);
 const first = (...d: Date[]) => d.reduce((x, y) => (x <= y ? x : y));
+
+// A dropped connection or failed DNS lookup (no response at all) is retried with a growing pause, for every outside call including the model's.
+// A first run lost 40% of its headlines to a few minutes of DNS failures; a call that got an answer is never repeated, so nothing is billed twice.
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (...a: Parameters<typeof fetch>) => {
+  for (let i = 0; ; i++) {
+    try { return await realFetch(...a); }
+    catch (e) { if (!(e instanceof TypeError) || i >= 7) throw e; const wait = Math.min(2 ** (i + 1), 30); console.warn(`network down, retry ${i + 1}/7 in ${wait}s:`, String((e as { cause?: unknown }).cause ?? e).slice(0, 80)); await new Promise((r) => setTimeout(r, wait * 1000)); }
+  }
+}) as typeof fetch;
 
 // A fake database that only records what the model cost: the gateway logs every call there.
 let costUsd = 0, calls = 0;
@@ -191,6 +201,6 @@ async function main() {
   console.log(`liquidity: ${iexWouldReject} candidates that pass the $${c.universe.min_avg_dollar_volume / 1e6}M floor on SIP volume would have failed it on IEX volume`);
   console.log(`model: ${calls} calls, $${costUsd.toFixed(2)}`);
   console.log(`GATE (spec 17: at least 25 trades a normal week at threshold ${c.score_threshold}): ${weekly >= 25 ? "PASS" : "FAIL"} (${weekly}); the brief's own target of 20 completed: ${weekly >= 20 ? "within reach" : "not reached"}`);
-  if (OUT) writeFileSync(OUT, JSON.stringify({ from: FROM, to: TO, tally, gate, book, weekly, costUsd }, null, 1));
+  if (OUT) writeFileSync(OUT, JSON.stringify({ from: FROM, to: TO, tally, gate, book, weekly, costUsd, cands: cands.map((k) => ({ ticker: k.ticker, score: k.score, at: k.at, published: k.i.published_at, source: k.i.source_key })) }, null, 1));
 }
 main().catch((e) => { console.error(e); process.exit(1); });

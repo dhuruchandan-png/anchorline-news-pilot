@@ -24,4 +24,9 @@ describe("evening report", () => {
   });
   it("shows the portfolio line with SPY and the dashboard link", () => { const b = body(base); expect(b).toContain("Portfolio $101,524 · +1.52% since $100,000 · SPY +0.40%"); expect(b).toContain("https://app.test/karthik"); });
   it("flags failing rule checks instead of saying all clear", () => expect(body({ ...base, breaches: 2 })).toContain("2 rule check failing"));
+  it("does not count a trade bought and sold in the same window as open", () => {
+    const a = t({ symbol: "AAA", entry: 10 }), b = t({ symbol: "BBB", entry: 20 }), c = t({ symbol: "CCC", entry: 30 });
+    expect(subject({ ...base, bought: [a, b], sold: [a], stillOpen: [c] })).toContain("2 bought, 1 sold · 2 open");
+    expect(subject({ ...base, bought: [a], sold: [a] })).toContain("1 bought, 1 sold · 0 open");
+  });
 });
